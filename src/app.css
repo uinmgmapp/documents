@@ -150,3 +150,9 @@ input.pin{font:600 28px var(--f-mono);letter-spacing:.3em;text-align:center;padd
 .kv .k{flex:0 0 150px;color:var(--mut)}
 .kv .v{flex:1;min-width:0}
 label.chk{display:flex;gap:6px;align-items:center;font-size:13px}
+.fdesign{display:grid;gap:10px}
+.frow{border:1px solid var(--line);border-radius:10px;padding:10px;display:grid;gap:8px}
+.ffill{display:grid;gap:10px}
+.linkbtn{border:0;background:none;padding:0;cursor:pointer;font:inherit}
+.banner ul{margin:4px 0 4px 18px;padding:0}
+@media print{.printdoc .pth{width:34%}.printdoc .plong{height:60px;vertical-align:top}}

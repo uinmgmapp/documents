@@ -1,7 +1,7 @@
 import { lang } from './shared/i18n';
 
 const en = {
-  title: 'Document Center', dashboard: 'Dashboard', work: 'My work', library: 'Library', register: 'Register', settings: 'Settings',
+  title: 'Document Center', dashboard: 'Dashboard', work: 'My work', library: 'Library', register: 'Register', settings: 'Settings', templates: 'Templates', reports: 'Reports',
   search: 'Search number or title', allTypes: 'Every type', allUnits: 'Every unit', allStatus: 'Every status',
   no: 'No.', docTitle: 'Title', titleTh: 'Title (Thai)', type: 'Type', unit: 'Owner unit', version: 'Version', effective: 'Effective', nextReview: 'Next review',
   classification: 'Classification', owner: 'Author (owner)', checker: 'Checker', approver: 'Approver', approverHelp: 'Leave empty to use the unit\'s approver from Settings.',
@@ -28,6 +28,7 @@ const en = {
   myWorkEmpty: 'Nothing waits on you.', yes: 'Yes', no2: 'No', pickUnits: 'Units', libraryHelp: 'Documents shared with you. Open the PDF to read the current version.',
 };
 const th: Record<keyof typeof en, string> = {
+  templates: 'แม่แบบ', reports: 'รายงาน',
   title: 'ศูนย์เอกสาร', dashboard: 'แดชบอร์ด', work: 'งานของฉัน', library: 'ห้องสมุดเอกสาร', register: 'ทะเบียนเอกสาร', settings: 'การตั้งค่า',
   search: 'ค้นหาเลขที่หรือชื่อเอกสาร', allTypes: 'ทุกประเภท', allUnits: 'ทุกหน่วยงาน', allStatus: 'ทุกสถานะ',
   no: 'เลขที่', docTitle: 'ชื่อเอกสาร', titleTh: 'ชื่อเอกสาร (ไทย)', type: 'ประเภท', unit: 'หน่วยงานเจ้าของ', version: 'ฉบับ', effective: 'มีผล', nextReview: 'ทบทวนครั้งถัดไป',

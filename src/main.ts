@@ -8,10 +8,13 @@ import { t, lang } from './shared/i18n';
 import { shell, card, field, sheet } from './shared/shell';
 import { navGroups } from './shared/nav';
 import { tx, type TKey } from './text';
+import { ty, type T2 } from './text2';
+import type { CheckResult, FillData } from './docx';
+const wordTools = () => import('./docx');
 
 type DType = { code: string; name: string; name_th?: string; cycle: number; cls: string; ack: boolean; active: boolean };
-type Settings = { types: DType[]; format: string; first_ver: string; remind_days: number; class_levels: string[] };
-type Me = { admin: boolean; controls: string[]; approves: string[]; to_check: number; to_approve: number; reviews_due: number; to_ack: number };
+type Settings = { types: DType[]; format: string; first_ver: string; remind_days: number; class_levels: string[]; fonts?: string[]; company?: string | null; company_th?: string | null };
+type Me = { admin: boolean; controls: string[]; approves: string[]; to_check: number; to_approve: number; reviews_due: number; to_ack: number; to_send?: number; to_accept?: number };
 type Lib = { id: string; no: string; title: string; title_th: string | null; type_code: string; type_name: string; unit_name: string; classification: string;
   version: string; effective_on: string; next_review: string | null; status: string; read_ack: boolean; acked: boolean; pdf_path: string | null };
 type Doc = { id: string; no: string; title: string; title_th: string | null; type_code: string; type_name: string; unit_id: string; unit_name: string; classification: string;
@@ -21,19 +24,29 @@ type Doc = { id: string; no: string; title: string; title_th: string | null; typ
   open_change: { id: string; kind: string; status: string } | null };
 type Change = { id: string; kind: string; version: string | null; note: string | null; status: string; pdf_path: string | null; source_path: string | null; source_name: string | null;
   requested_by: string | null; requested_at: string; checked_by: string | null; checked_at: string | null; check_note: string | null;
-  decided_by: string | null; decided_at: string | null; decision_note: string | null };
+  decided_by: string | null; decided_at: string | null; decision_note: string | null; check_result?: CheckResult | null };
 type QItem = Change & { doc_id: string; no: string; title: string; unit_name: string; step: 'check' | 'approve'; current_version: string | null };
 type Unit = { id: string; code: string; name: string; parent_id: string | null; active: boolean; doc_code: string | null };
 type Person = { id: string; full_name: string; unit_id: string | null };
+type FType = 'heading' | 'text' | 'long' | 'number' | 'date' | 'choice' | 'yesno' | 'table';
+type Field = { key: string; label: string; label_th?: string; type: FType; required?: boolean; options?: string[]; columns?: { key: string; label: string }[]; help?: string };
+type Tpl = { id: string; no: string; title: string; title_th: string | null; unit_name: string; version: string | null; source_path: string | null; source_name: string | null; pdf_path: string | null };
+type Form = { id: string; doc_id: string; no: string; title: string; title_th: string | null; version: string | null; status: string; unit_name: string; fields: Field[]; manages: boolean };
+type Period = { start: string; end: string; due: string };
+type SubRow = { id: string; unit_id: string; period_start: string; status: 'submitted' | 'accepted' | 'returned'; submitted_at: string; submitted_by: string | null; review_note: string | null };
+type Req = { id: string; title: string; title_th: string | null; owner_unit: string; owner_unit_name: string; kind: 'form' | 'file'; form_id: string | null; form_no: string | null;
+  form_title: string | null; form_version: string | null; form_fields: Field[] | null; frequency: 'monthly' | 'quarterly' | 'yearly' | 'once'; due_days: number; starts_on: string;
+  ends_on: string | null; units: string[]; submitters: string[]; instructions: string | null; active: boolean; sets: boolean; my_units: string[]; periods: Period[]; subs: SubRow[] };
 type Role = { unit_id: string; employee_id: string; role: 'controller' | 'approver' | 'delegate'; name: string };
 
-const TABS = ['dashboard', 'work', 'library', 'register', 'settings'] as const;
+const TABS = ['dashboard', 'work', 'library', 'register', 'templates', 'reports', 'settings'] as const;
 type Tab = typeof TABS[number];
 const SIDE: readonly string[] = ['dashboard', 'work'];
 const root = document.getElementById('app')!;
 let me: Whoami;
 let dm: Me = { admin: false, controls: [], approves: [], to_check: 0, to_approve: 0, reviews_due: 0, to_ack: 0 };
 let set: Settings = { types: [], format: '', first_ver: '1.0', remind_days: 60, class_levels: [] };
+let tpls: Tpl[] = [], forms: Form[] = [], reqs: Req[] = [];
 let lib: Lib[] = [], reg: Doc[] = [], queue: QItem[] = [], units: Unit[] = [], people: Person[] = [], roles: Role[] = [];
 let tab: Tab = (TABS as readonly string[]).includes(location.hash.slice(1)) ? location.hash.slice(1) as Tab : 'library';
 let openDoc: Doc | null = null;
@@ -52,8 +65,10 @@ const stPill = (s: string) => h('span', { class: `pill ${s === 'Effective' ? 'gr
 const cPill = (s: string) => h('span', { class: `pill ${s === 'done' ? 'grn' : s === 'rejected' ? 'red' : s === 'cancelled' ? '' : 'amb'}` }, tx(('c_' + s) as TKey));
 const reviewLate = (x: { next_review: string | null; status: string }) => x.status === 'Effective' && !!x.next_review && x.next_review < today();
 const canCreate = () => dm.admin || dm.controls.length > 0;
+const canSetReq = () => dm.admin || dm.controls.length > 0 || dm.approves.length > 0;
 const goTab = (k: Tab) => { tab = k; openDoc = null; history.replaceState(null, '', '#' + k); render(); };
-const tabsFor = () => TABS.filter((k) => !SIDE.includes(k) && (k !== 'settings' || dm.admin) && (k !== 'register' || dm.admin || reg.length > 0 || canCreate()));
+const tabsFor = () => TABS.filter((k) => !SIDE.includes(k) && (k !== 'settings' || dm.admin) && (k !== 'register' || dm.admin || reg.length > 0 || canCreate())
+  && (k !== 'templates' || tpls.length > 0 || forms.length > 0 || canCreate()) && (k !== 'reports' || reqs.length > 0 || canSetReq()));
 
 async function rpc<T = unknown>(fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await sb.rpc(fn, args);
@@ -80,21 +95,25 @@ async function start() {
 }
 
 async function loadAll() {
-  const [m, s, l, r, q, u, p, ro] = await Promise.all([
+  const [m, s, l, r, q, u, p, ro, tp, fo, rq] = await Promise.all([
     sb.rpc('dc_me'), sb.rpc('dc_settings'), sb.rpc('dc_library'), sb.rpc('dc_register'), sb.rpc('dc_queue'),
     sb.from('units').select('id, code, name, parent_id, active, doc_code').order('code'), sb.rpc('dc_people'), sb.rpc('dc_roles'),
+    sb.rpc('dc_templates'), sb.rpc('dc_forms'), sb.rpc('dc_requirements'),
   ]);
   for (const x of [m, s, l, r, q]) if (x.error) throw x.error;
   dm = m.data as Me; set = s.data as Settings; lib = l.data as Lib[]; reg = r.data as Doc[]; queue = q.data as QItem[];
+  tpls = (tp.data ?? []) as Tpl[]; forms = (fo.data ?? []) as Form[]; reqs = (rq.data ?? []) as Req[];
   units = (u.data ?? []) as Unit[]; people = (p.data ?? []) as Person[]; roles = (ro.data ?? []) as Role[];
   if (openDoc) openDoc = reg.find((x) => x.id === openDoc!.id) ?? null;
 }
 async function refresh() { await loadAll(); render(); }
 
 function render() {
-  const waiting = dm.to_check + dm.to_approve + dm.reviews_due + dm.to_ack;
+  const waiting = dm.to_check + dm.to_approve + dm.reviews_due + dm.to_ack + (dm.to_send ?? 0) + (dm.to_accept ?? 0);
   const acts: Node[] = [];
   if (tab === 'register' && !openDoc && canCreate()) acts.push(h('button', { class: 'btn p', onclick: () => editDoc() }, '+ ' + tx('newDoc')));
+  if (tab === 'templates' && canCreate()) acts.push(h('button', { class: 'btn', onclick: () => newForm() }, '+ ' + ty('newForm')));
+  if (tab === 'reports' && canSetReq()) acts.push(h('button', { class: 'btn p', onclick: () => editReq() }, '+ ' + ty('newReq')));
   const view = shell({
     root, active: tab === 'dashboard' ? 'dash' : tab === 'work' ? 'work' : 'dc', brand: tx('title'),
     groups: navGroups(me, '../', { dash: { href: undefined, onclick: () => goTab('dashboard') }, work: { href: undefined, onclick: () => goTab('work'), count: waiting || undefined } }),
@@ -102,7 +121,7 @@ function render() {
     tabs: tabsFor().map((k) => ({ key: k, label: tx(k), onclick: () => goTab(k) })),
   });
   mount(view, openDoc ? docView(openDoc) : tab === 'dashboard' ? dashboardView() : tab === 'work' ? workView() : tab === 'register' ? registerView()
-    : tab === 'settings' ? settingsView() : libraryView());
+    : tab === 'settings' ? settingsView() : tab === 'templates' ? templatesView() : tab === 'reports' ? reportsView() : libraryView());
 }
 
 // ---------- dashboard and my work ----------
@@ -126,12 +145,16 @@ function workView(): Node[] {
   const acks = lib.filter((x) => x.read_ack && !x.acked);
   const reviews = reg.filter((x) => x.manages && x.status === 'Effective' && !x.open_change && x.next_review
     && x.next_review <= new Date(Date.now() + 7 * 3600e3 + set.remind_days * 864e5).toISOString().slice(0, 10));
-  if (!queue.length && !acks.length && !reviews.length) return [h('div', { class: 'empty' }, tx('myWorkEmpty'))];
+  const nSend = dm.to_send ?? 0, nAccept = dm.to_accept ?? 0;
+  const repCard = nSend || nAccept ? card(ty('reports'), h('ul', { class: 'list' },
+    nSend ? h('li', { class: 'r', onclick: () => goTab('reports') }, h('div', { class: 'grow' }, ty('reportsToSend')), h('span', { class: 'pill amb' }, String(nSend))) : null,
+    nAccept ? h('li', { class: 'r', onclick: () => goTab('reports') }, h('div', { class: 'grow' }, ty('toAccept')), h('span', { class: 'pill amb' }, String(nAccept))) : null)) : null;
+  if (!queue.length && !acks.length && !reviews.length && !repCard) return [h('div', { class: 'empty' }, tx('myWorkEmpty'))];
   return [
     queue.length ? card(`${tx('toCheck')} / ${tx('toApprove')} (${queue.length})`, h('ul', { class: 'list' }, queue.map((q) => h('li', null,
       h('div', { class: 'grow' }, h('div', null, h('b', null, q.no), ' · ', q.title), h('div', { class: 'xs mut' },
         `${tx(('k_' + q.kind) as TKey)}${q.version ? ' v' + q.version : ''} · ${q.unit_name} · ${tx('requestedBy')} ${q.requested_by ?? ''} · ${fmtDateTime(q.requested_at, lang)}`),
-        q.note ? h('div', { class: 'sm pre' }, q.note) : null, q.check_note ? h('div', { class: 'xs mut' }, `${tx('checker')}: ${q.checked_by ?? ''} · ${q.check_note}`) : null),
+        q.note ? h('div', { class: 'sm pre' }, q.note) : null, q.check_result ? checkLine(q.check_result) : null, q.check_note ? h('div', { class: 'xs mut' }, `${tx('checker')}: ${q.checked_by ?? ''} · ${q.check_note}`) : null),
       h('div', { class: 'row' },
         q.pdf_path ? h('button', { class: 'btn sm', onclick: () => openFile(q.pdf_path) }, tx('openPdf')) : null,
         q.source_path ? h('button', { class: 'btn sm', onclick: () => openFile(q.source_path) }, tx('source')) : null,
@@ -143,6 +166,7 @@ function workView(): Node[] {
     reviews.length ? card(`${tx('reviewsDue')} (${reviews.length})`, h('ul', { class: 'list' }, reviews.map((x) => h('li', { class: 'r', onclick: () => { openDoc = x; tab = 'register'; render(); } },
       h('div', { class: 'grow' }, h('div', null, h('b', null, x.no), ' · ', title(x)), h('div', { class: 'xs mut' }, `${tx('nextReview')} ${d(x.next_review)}`)),
       reviewLate(x) ? h('span', { class: 'pill red' }, tx('overdue')) : null)))) : null,
+    repCard,
   ].filter(Boolean) as Node[];
 }
 
@@ -157,6 +181,7 @@ function decide(q: QItem) {
   const { close } = sheet(`${q.step === 'check' ? tx('check') : tx('approve')} · ${q.no}`, [
     h('div', { class: 'sm' }, `${tx(('kd_' + q.kind) as TKey)}${q.version ? ' · v' + q.version : ''}${q.current_version && q.kind === 'change' ? ` (${tx('current')} v${q.current_version})` : ''}`),
     q.note ? h('div', { class: 'banner info pre' }, q.note) : h('div'),
+    q.check_result ? checkView(q.check_result) : h('div'),
     field(tx('decisionNote'), note, { full: true }),
   ], [h('button', { type: 'button', class: 'btn p', onclick: () => go(true) }, q.step === 'check' ? tx('check') : tx('approve')),
     h('button', { type: 'button', class: 'btn d', onclick: () => go(false) }, tx('reject'))]);
@@ -223,6 +248,7 @@ function docView(x: Doc): Node[] {
         h('div', null, h('b', null, tx(('k_' + c.kind) as TKey)), c.version && ['new', 'change'].includes(c.kind) ? ` · v${c.version}` : '', ' ', cPill(c.status)),
         h('div', { class: 'xs mut' }, `${tx('requestedBy')} ${c.requested_by ?? ''} · ${fmtDateTime(c.requested_at, lang)}`),
         c.note ? h('div', { class: 'sm pre' }, c.note) : null,
+        c.check_result ? checkLine(c.check_result) : null,
         c.checked_at ? h('div', { class: 'xs mut' }, `${tx('checker')}: ${c.checked_by ?? ''} · ${fmtDateTime(c.checked_at, lang)}${c.check_note ? ' · ' + c.check_note : ''}`) : null,
         c.decided_at ? h('div', { class: 'xs mut' }, `${tx('approver')}: ${c.decided_by ?? ''} · ${fmtDateTime(c.decided_at, lang)}${c.decision_note ? ' · ' + c.decision_note : ''}`) : null),
       h('div', { class: 'row' }, c.pdf_path ? h('button', { class: 'btn sm', onclick: () => openFile(c.pdf_path) }, 'PDF') : null,
@@ -323,11 +349,23 @@ function request(x: Doc, kind: 'new' | 'change' | 'review' | 'retire') {
   const ver = h('input', { value: nextVersion(kind === 'new' ? null : x.version), required: withFiles || undefined }) as HTMLInputElement;
   const note = h('textarea', { rows: 3, required: kind === 'change' || kind === 'retire' || undefined }) as HTMLTextAreaElement;
   const btn = h('button', { type: 'submit', class: `btn ${kind === 'retire' ? 'd' : 'p'}` }, tx('send')) as HTMLButtonElement;
+  const ckBox = h('div');
+  let ck: CheckResult | null = null, ckRun: Promise<void> = Promise.resolve();
+  const runCheck = () => {
+    ck = null; const f = src.files?.[0];
+    if (!f || !/\.docx$/i.test(f.name)) { ckBox.replaceChildren(); return; }
+    ckBox.replaceChildren(h('div', { class: 'xs mut' }, ty('ck_running')));
+    ckRun = wordTools().then((w) => w.checkDocx(f, f.name, { no: x.no, version: ver.value.trim() || null, fonts: set.fonts ?? [] }))
+      .then((r) => { ck = r; ckBox.replaceChildren(checkView(r, true)); })
+      .catch(() => { ckBox.replaceChildren(h('div', { class: 'banner warn' }, ty('ck_failed'))); });
+  };
+  src.onchange = runCheck; ver.onchange = () => { if (src.files?.[0]) runCheck(); };
   const { close } = sheet(`${tx(('kd_' + kind) as TKey)} · ${x.no}`, [
-    withFiles ? h('div', { class: 'fg' }, field(tx('verNo'), ver), field(tx('pdf'), pdf, { help: tx('pdfHelp'), full: true }), field(tx('srcFile'), src, { help: tx('srcHelp'), full: true })) : h('div'),
+    withFiles ? h('div', { class: 'fg' }, field(tx('verNo'), ver), field(tx('pdf'), pdf, { help: tx('pdfHelp'), full: true }), field(tx('srcFile'), src, { help: tx('srcHelp'), full: true }), h('div', { class: 'full' }, ckBox)) : h('div'),
     field(kind === 'review' ? tx('reviewNote') : kind === 'retire' ? tx('retireNote') : tx('changeNote'), note, { full: true }),
   ], [btn], async () => {
     btn.disabled = true; btn.textContent = tx('uploading');
+    await ckRun;
     try {
       const folder = `doc/${x.id}/${crypto.randomUUID()}`;
       const up = async (f: File | undefined) => {
@@ -340,7 +378,7 @@ function request(x: Doc, kind: 'new' | 'change' | 'review' | 'retire') {
       };
       const p = withFiles ? await up(pdf.files?.[0]) : null;
       const s = withFiles ? await up(src.files?.[0]) : null;
-      await rpc('dc_change_submit', { p: { doc_id: x.id, kind, version: ver.value, note: note.value, pdf_path: p?.path ?? null, source_path: s?.path ?? null, source_name: s?.name ?? null } });
+      await rpc('dc_change_submit', { p: { doc_id: x.id, kind, version: ver.value, note: note.value, pdf_path: p?.path ?? null, source_path: s?.path ?? null, source_name: s?.name ?? null, check: s && ck ? ck : null } });
     } catch (e) { toast(errText(e), 'err'); btn.disabled = false; btn.textContent = tx('send'); return; }
     close(); toast(tx('sent')); await refresh();
   });
@@ -420,6 +458,336 @@ function editSettings() {
   ], [h('button', { type: 'submit', class: 'btn p' }, tx('save'))], async () => {
     if (!(await mfa())) return;
     try { await rpc('dc_settings_save', { p: { types: rows, format: fmt.value, first_ver: first.value, remind_days: remind.value, class_levels: set.class_levels } }); } catch { return; }
+    close(); toast(tx('saved')); await refresh();
+  });
+}
+
+// ---------- Word check ----------
+const ckText = (i: CheckResult['items'][number]) => ty(('ck_' + i.code) as T2, i.count, i.detail ?? '');
+function checkView(r: CheckResult, sending = false): Node {
+  const warn = r.items.filter((i) => i.level === 'warn'), info = r.items.filter((i) => i.level === 'info');
+  return h('div', { class: `banner ${warn.length ? 'warn' : 'ok'}` },
+    h('div', null, h('b', null, ty('ck_title')), ' · ', r.file),
+    warn.length ? [h('div', null, ty('ck_warn')), h('ul', null, warn.map((i) => h('li', null, ckText(i))))] : h('div', null, ty('ck_ok')),
+    info.length ? [h('div', { class: 'xs' }, ty('ck_info')), h('ul', { class: 'xs' }, info.map((i) => h('li', null, ckText(i))))] : null,
+    sending && warn.length ? h('div', { class: 'xs' }, ty('ck_sendAnyway')) : null);
+}
+function checkLine(r: CheckResult): Node {
+  const warn = r.items.filter((i) => i.level === 'warn');
+  return h('div', { class: `xs ${warn.length ? 'red' : 'mut'}` }, `${ty('ck_title')}: ${warn.length ? warn.map(ckText).join(' ') : ty('ck_ok')}`);
+}
+
+// ---------- templates and fill-in forms ----------
+const fLabel = (f: { label: string; label_th?: string }) => (lang === 'th' && f.label_th ? f.label_th : f.label);
+const dl = (blob: Blob, name: string) => { const a = h('a', { href: URL.createObjectURL(blob), download: name }); document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); };
+
+function templatesView(): Node[] {
+  const mine = reg.filter((x) => x.manages && x.status !== 'Obsolete');
+  const fmFree = reg.filter((x) => x.manages && x.type_code === 'FM' && x.status !== 'Obsolete' && !forms.some((f) => f.doc_id === x.id));
+  return [
+    card(ty('tplWord'), [h('div', { class: 'xs mut' }, ty('tplWordHelp')), tpls.length ? h('ul', { class: 'list' }, tpls.map((x) => h('li', null,
+      h('div', { class: 'grow' }, h('div', null, h('b', null, x.no), ' · ', title(x)), h('div', { class: 'xs mut' }, `v${x.version ?? ''} · ${x.unit_name} · ${x.source_name ?? ''}`)),
+      h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => openFile(x.source_path) }, ty('tplBlank')),
+        mine.length && /\.docx$/i.test(x.source_name ?? '') ? h('button', { class: 'btn sm p', onclick: () => fillTemplate(x) }, ty('tplFill')) : null))))
+      : h('div', { class: 'empty' }, ty('tplNone'))]),
+    card(ty('forms'), [h('div', { class: 'xs mut' }, ty('formsHelp')), forms.length ? h('ul', { class: 'list' }, forms.map((f) => h('li', null,
+      h('div', { class: 'grow' }, h('div', null, h('b', null, f.no), ' · ', title(f), ' ', f.status !== 'Effective' ? stPill(f.status) : null),
+        h('div', { class: 'xs mut' }, `${f.version ? 'v' + f.version + ' · ' : ''}${f.unit_name} · ${f.fields.filter((x) => x.type !== 'heading').length} ${ty('fields')}`)),
+      h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => previewForm(f) }, ty('preview')),
+        f.manages ? h('button', { class: 'btn sm', onclick: () => designForm(f.doc_id, f.no, f.fields) }, ty('design')) : null))))
+      : h('div', { class: 'empty' }, ty('formsNone')),
+    canCreate() && !fmFree.length && !forms.length ? h('div', { class: 'xs mut' }, ty('noFmDocs')) : h('div')]),
+  ];
+}
+
+function fillTemplate(t: Tpl) {
+  const mine = reg.filter((x) => x.manages && x.status !== 'Obsolete');
+  const tp = h('select', null, tpls.filter((x) => /\.docx$/i.test(x.source_name ?? '')).map((x) => opt(x.id, `${x.no} · ${title(x)}`, x.id === t.id))) as HTMLSelectElement;
+  const doc = h('select', null, mine.map((x) => opt(x.id, `${x.no} · ${title(x)}`))) as HTMLSelectElement;
+  const btn = h('button', { type: 'submit', class: 'btn p' }, ty('tplMake')) as HTMLButtonElement;
+  const { close } = sheet(ty('tplFillTitle'), [h('div', { class: 'xs mut' }, ty('tplFillHelp')),
+    h('div', { class: 'fg' }, field(ty('tplPick'), tp, { full: true }), field(ty('docPick'), doc, { full: true }))], [btn], async () => {
+    const tpl = tpls.find((x) => x.id === tp.value); if (!tpl?.source_path) return;
+    btn.disabled = true;
+    try {
+      const { data: file, error } = await sb.storage.from('dc-files').download(tpl.source_path);
+      if (error || !file) throw error ?? new Error('download');
+      const fd = await rpc<FillData>('dc_fill_data', { p_doc: doc.value });
+      if (!fd) throw new Error('No access.');
+      const out = await (await wordTools()).fillDocx(file, fd);
+      dl(out, `${fd.no} v${fd.version}.docx`);
+    } catch (e) { toast(errText(e), 'err'); btn.disabled = false; return; }
+    close();
+  });
+}
+
+function newForm() {
+  const free = reg.filter((x) => x.manages && x.type_code === 'FM' && x.status !== 'Obsolete' && !forms.some((f) => f.doc_id === x.id));
+  if (!free.length) { toast(ty('noFmDocs'), 'err'); return; }
+  const doc = h('select', null, free.map((x) => opt(x.id, `${x.no} · ${title(x)}`))) as HTMLSelectElement;
+  const { close } = sheet(ty('newForm'), [field(ty('formFor'), doc, { full: true, help: ty('formForHelp') })],
+    [h('button', { type: 'submit', class: 'btn p' }, ty('design'))], () => {
+      const x = free.find((y) => y.id === doc.value)!; close();
+      designForm(x.id, x.no, [{ key: 'f1', label: 'Details', type: 'long', required: true }]);
+    });
+}
+
+const FTYPES: FType[] = ['heading', 'text', 'long', 'number', 'date', 'choice', 'yesno', 'table'];
+const lines = (v: string) => v.split('\n').map((z) => z.trim()).filter(Boolean);
+function designForm(docId: string, no: string, start: Field[]) {
+  const list: Field[] = start.map((f) => ({ ...f, options: f.options ? [...f.options] : undefined, columns: f.columns ? f.columns.map((c) => ({ ...c })) : undefined }));
+  const box = h('div', { class: 'fdesign' });
+  const newKey = () => { let i = list.length + 1; while (list.some((f) => f.key === 'f' + i)) i++; return 'f' + i; };
+  const draw = () => {
+    box.replaceChildren(...list.map((f, i) => {
+      const lab = h('input', { value: f.label, required: true, oninput: (e: Event) => { f.label = (e.target as HTMLInputElement).value; } });
+      const labTh = h('input', { value: f.label_th ?? '', oninput: (e: Event) => { f.label_th = (e.target as HTMLInputElement).value; } });
+      const typ = h('select', { onchange: (e: Event) => { f.type = (e.target as HTMLSelectElement).value as FType; draw(); } }, FTYPES.map((k) => opt(k, ty(('ft_' + k) as T2), k === f.type)));
+      const req = h('input', { type: 'checkbox', checked: !!f.required, onchange: (e: Event) => { f.required = (e.target as HTMLInputElement).checked; } });
+      const extra: Node[] = [];
+      if (f.type === 'choice') extra.push(field(ty('options'), h('textarea', { rows: 3, oninput: (e: Event) => { f.options = lines((e.target as HTMLTextAreaElement).value); } }, (f.options ?? []).join('\n')), { full: true }));
+      if (f.type === 'table') extra.push(field(ty('columns'), h('textarea', { rows: 3, oninput: (e: Event) => {
+        const names = lines((e.target as HTMLTextAreaElement).value);
+        f.columns = names.map((n, j) => ({ key: f.columns?.[j]?.key ?? 'c' + (j + 1), label: n }));
+      } }, (f.columns ?? []).map((c) => c.label).join('\n')), { full: true }));
+      if (f.type !== 'heading') extra.push(field(ty('help'), h('input', { value: f.help ?? '', oninput: (e: Event) => { f.help = (e.target as HTMLInputElement).value; } }), { full: true }));
+      const move = (to: number) => { if (to < 0 || to >= list.length) return; const [x] = list.splice(i, 1); list.splice(to, 0, x); draw(); };
+      return h('div', { class: 'frow' },
+        h('div', { class: 'row' }, h('b', null, `${i + 1}.`), h('span', { class: 'grow' }),
+          h('button', { type: 'button', class: 'btn sm ghost', onclick: () => move(i - 1), disabled: i === 0 || undefined }, '↑ ' + ty('up')),
+          h('button', { type: 'button', class: 'btn sm ghost', onclick: () => move(i + 1), disabled: i === list.length - 1 || undefined }, '↓ ' + ty('down')),
+          h('button', { type: 'button', class: 'btn sm ghost d', onclick: () => { list.splice(i, 1); draw(); }, disabled: list.length === 1 || undefined }, ty('remove'))),
+        h('div', { class: 'fg' }, field(ty('label'), lab), field(ty('labelTh'), labTh), field(ty('ftype'), typ),
+          f.type !== 'heading' ? h('label', { class: 'chk' }, req, ' ', ty('required')) : h('div'), ...extra));
+    }), h('button', { type: 'button', class: 'btn sm', onclick: () => { list.push({ key: newKey(), label: '', type: 'text' }); draw(); } }, '+ ' + ty('addField')));
+  };
+  draw();
+  const { close } = sheet(`${ty('design')} · ${no}`, [box], [
+    h('button', { type: 'button', class: 'btn', onclick: () => previewForm({ no, title: no, title_th: null, version: null, fields: list }) }, ty('preview')),
+    h('button', { type: 'submit', class: 'btn p' }, tx('save'))], async () => {
+    const clean = list.map((f) => ({ key: f.key, label: f.label.trim(), label_th: f.label_th?.trim() || undefined, type: f.type, required: f.type !== 'heading' && !!f.required,
+      options: f.type === 'choice' ? f.options ?? [] : undefined, columns: f.type === 'table' ? f.columns ?? [] : undefined, help: f.help?.trim() || undefined }));
+    try { await rpc('dc_form_save', { p_doc: docId, p_fields: clean }); } catch { return; }
+    close(); toast(tx('saved')); await refresh();
+  });
+}
+
+type Answers = Record<string, unknown>;
+/** Draws a form's fields; returns the node and a reader for the answers. */
+function formFields(fields: Field[], answers: Answers, edit: boolean): { node: Node; read: () => Answers } {
+  const readers: (() => void)[] = []; const out: Answers = { ...answers };
+  const node = h('div', { class: 'ffill' }, fields.map((f) => {
+    if (f.type === 'heading') return h('div', { class: 'dsec' }, fLabel(f));
+    const v = answers[f.key];
+    const lab = fLabel(f) + (f.required && edit ? ' *' : '');
+    if (!edit) {
+      let shown: Node | string = v == null || v === '' ? '—' : String(v);
+      if (f.type === 'yesno') shown = v === true ? ty('yes') : v === false ? ty('no') : '—';
+      if (f.type === 'date' && typeof v === 'string' && v) shown = d(v);
+      if (f.type === 'table') shown = tableOf(f, Array.isArray(v) ? v as Record<string, string>[] : [], false).node;
+      return h('div', { class: 'kv' }, h('div', { class: 'k' }, lab), h('div', { class: 'v pre' }, shown));
+    }
+    let input: HTMLElement;
+    if (f.type === 'long') { const el = h('textarea', { rows: 3 }, typeof v === 'string' ? v : '') as HTMLTextAreaElement; input = el; readers.push(() => { out[f.key] = el.value.trim(); }); }
+    else if (f.type === 'choice') { const el = h('select', null, opt('', '—', !v), (f.options ?? []).map((o) => opt(o, o, o === v))) as HTMLSelectElement; input = el; readers.push(() => { out[f.key] = el.value; }); }
+    else if (f.type === 'yesno') { const el = h('select', null, opt('', '—', v == null), opt('y', ty('yes'), v === true), opt('n', ty('no'), v === false)) as HTMLSelectElement; input = el;
+      readers.push(() => { out[f.key] = el.value === 'y' ? true : el.value === 'n' ? false : null; }); }
+    else if (f.type === 'table') { const t = tableOf(f, Array.isArray(v) ? v as Record<string, string>[] : [], true); input = t.node as HTMLElement; readers.push(() => { out[f.key] = t.read(); }); }
+    else { const el = h('input', { type: f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text', step: f.type === 'number' ? 'any' : undefined, value: v == null ? '' : String(v) }) as HTMLInputElement;
+      input = el; readers.push(() => { out[f.key] = f.type === 'number' ? (el.value === '' ? null : Number(el.value)) : el.value.trim(); }); }
+    return field(lab, input, { full: true, help: f.help });
+  }));
+  return { node, read: () => { readers.forEach((r) => r()); return out; } };
+}
+function tableOf(f: Field, rows: Record<string, string>[], edit: boolean): { node: Node; read: () => Record<string, string>[] } {
+  const cols = f.columns ?? [];
+  const data = rows.length ? rows.map((r) => ({ ...r })) : edit ? [{}] as Record<string, string>[] : [];
+  const tbody = h('tbody');
+  const draw = () => tbody.replaceChildren(...data.map((r, i) => h('tr', null, cols.map((c) => h('td', null, edit
+    ? h('input', { value: r[c.key] ?? '', oninput: (e: Event) => { r[c.key] = (e.target as HTMLInputElement).value; } }) : (r[c.key] ?? ''))),
+    edit ? h('td', null, h('button', { type: 'button', class: 'btn sm ghost d', onclick: () => { data.splice(i, 1); if (!data.length) data.push({}); draw(); } }, '✕')) : null)));
+  draw();
+  const node = h('div', { class: 'tblwrap' }, h('table', { class: 'tbl qlines' }, h('thead', null, h('tr', null, cols.map((c) => h('th', null, c.label)), edit ? h('th') : null)), tbody),
+    edit ? h('button', { type: 'button', class: 'btn sm', onclick: () => { data.push({}); draw(); } }, '+ ' + ty('addRow')) : null);
+  return { node, read: () => data.map((r) => Object.fromEntries(cols.map((c) => [c.key, (r[c.key] ?? '').trim()]))).filter((r) => Object.values(r).some(Boolean)) };
+}
+
+function previewForm(f: { no: string; title: string; title_th: string | null; version: string | null; fields: Field[] }) {
+  const ff = formFields(f.fields, {}, true);
+  sheet(`${ty('preview')} · ${f.no}`, [h('div', { class: 'sm' }, title(f)), ff.node],
+    [h('button', { type: 'button', class: 'btn', onclick: () => printForm(f, null) }, ty('print'))]);
+}
+
+/** Prints a form, blank or with a unit's answers, under the company name and the form's number and version. */
+function printForm(f: { no: string; title: string; title_th: string | null; version: string | null; fields: Field[] }, sub: { unit: string; period: string; answers: Answers; by?: string | null; at?: string | null } | null) {
+  const co = lang === 'th' && set.company_th ? set.company_th : set.company ?? '';
+  const val = (fl: Field): Node | string => {
+    const v = sub?.answers[fl.key];
+    if (fl.type === 'table') {
+      const rows = Array.isArray(v) ? v as Record<string, string>[] : [];
+      const blank = sub ? [] : [{}, {}, {}] as Record<string, string>[];
+      return h('table', { class: 'ptab' }, h('thead', null, h('tr', null, (fl.columns ?? []).map((c) => h('th', null, c.label)))),
+        h('tbody', null, [...rows, ...blank].map((r) => h('tr', null, (fl.columns ?? []).map((c) => h('td', null, r[c.key] ?? ' '))))));
+    }
+    if (!sub) return fl.type === 'choice' ? (fl.options ?? []).map((o) => '☐ ' + o).join('   ') : fl.type === 'yesno' ? `☐ ${ty('yes')}   ☐ ${ty('no')}` : ' ';
+    if (fl.type === 'yesno') return v === true ? ty('yes') : v === false ? ty('no') : '—';
+    if (fl.type === 'date' && typeof v === 'string') return d(v);
+    return v == null || v === '' ? '—' : String(v);
+  };
+  const doc = h('div', { class: 'printdoc' },
+    h('div', { class: 'phd' }, h('div', { class: 'pco' }, co), h('div', { class: 'pttl' }, h('div', null, title(f)), h('div', null, `${f.no}${f.version ? ' · v' + f.version : ''}`))),
+    sub ? h('div', { class: 'pto' }, `${tx('unit')}: ${sub.unit} · ${ty('period')}: ${sub.period}`) : null,
+    f.fields.map((fl) => fl.type === 'heading' ? h('div', { class: 'psub' }, fLabel(fl))
+      : fl.type === 'table' ? h('div', null, h('div', null, fLabel(fl)), val(fl))
+      : h('table', { class: 'ptab' }, h('tbody', null, h('tr', null, h('th', { class: 'pth' }, fLabel(fl)), h('td', { class: fl.type === 'long' ? 'plong' : undefined }, val(fl)))))),
+    sub?.by ? h('div', { class: 'pterms' }, `${ty('sentBy')} ${sub.by}${sub.at ? ' · ' + fmtDateTime(sub.at, lang) : ''}`) : null);
+  document.body.appendChild(doc);
+  const done = () => { doc.remove(); window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  window.print();
+  setTimeout(done, 60_000);
+}
+
+// ---------- required reports ----------
+const reqTitle = (r: Req) => (lang === 'th' && r.title_th ? r.title_th : r.title);
+const perLabel = (r: Req, p: Period) => r.frequency === 'once' ? d(p.start) : r.frequency === 'monthly'
+  ? new Date(p.start + 'T00:00:00').toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-GB', { month: 'short', year: 'numeric' }) : `${d(p.start)} – ${d(p.end)}`;
+const subOf = (r: Req, unit: string, p: Period) => r.subs.find((s) => s.unit_id === unit && s.period_start === p.start);
+const sPill = (st: string, late = false) => h('span', { class: `pill ${st === 'accepted' ? 'grn' : st === 'returned' || late ? 'red' : st === 'submitted' ? 'amb' : ''}` }, late && st === 'missing' ? ty('late') : ty(('s_' + st) as T2));
+
+function reportsView(): Node[] {
+  const td = today();
+  const sendRows: Node[] = [];
+  for (const r of reqs.filter((x) => x.active && x.my_units.length)) {
+    for (const u of r.my_units) {
+      r.periods.slice(0, 6).forEach((p, i) => {
+        const s = subOf(r, u, p);
+        if (s && s.status !== 'returned') return;
+        if (!s && i > 0 && p.due >= td) return;
+        const late = p.due < td;
+        sendRows.push(h('li', null, h('div', { class: 'grow' }, h('div', null, h('b', null, reqTitle(r)), ' · ', unitName(u)),
+          h('div', { class: 'xs mut' }, `${ty('period')} ${perLabel(r, p)} · ${ty('due')} ${d(p.due)} · ${r.owner_unit_name}`),
+          s?.review_note ? h('div', { class: 'xs red' }, s.review_note) : null),
+          sPill(s ? s.status : 'missing', late && !s),
+          h('button', { class: 'btn sm p', onclick: () => sendReport(r, u, p) }, s ? ty('resend') : ty('sendReport'))));
+      });
+    }
+  }
+  const asked = reqs.filter((r) => r.sets);
+  return [
+    card(ty('toSend'), sendRows.length ? h('ul', { class: 'list' }, sendRows) : h('div', { class: 'empty' }, ty('nothingToSend'))),
+    ...asked.map((r) => {
+      const ps = r.periods.slice(0, 6);
+      return card(reqTitle(r), [
+        h('div', { class: 'xs mut' }, `${ty(('f_' + r.frequency) as T2)} · ${r.kind === 'form' ? `${ty('k_form')} ${r.form_no ?? ''}` : ty('k_file')} · ${ty('due')} +${r.due_days} · ${r.owner_unit_name}${r.active ? '' : ' · ✕ ' + ty('active')}`),
+        ps.length ? h('div', { class: 'tblwrap' }, h('table', { class: 'tbl' },
+          h('thead', null, h('tr', null, h('th', null, tx('unit')), ps.map((p) => h('th', null, perLabel(r, p))))),
+          h('tbody', null, r.units.map((u) => h('tr', null, h('td', null, unitName(u)), ps.map((p) => {
+            const s = subOf(r, u, p);
+            return h('td', null, s ? h('button', { class: 'linkbtn', onclick: () => openSub(r, s.id) }, sPill(s.status)) : sPill('missing', p.due < td));
+          }))))))
+          : h('div', { class: 'xs mut' }, `${ty('startsOn')} ${d(r.starts_on)}`),
+      ], { acts: [h('button', { class: 'btn sm', onclick: () => editReq(r) }, ty('editReq'))] });
+    }),
+    !sendRows.length && !asked.length && !reqs.length ? h('div', { class: 'empty' }, ty('reqNone')) : h('div'),
+  ];
+}
+
+function sendReport(r: Req, unit: string, p: Period) {
+  const prev = subOf(r, unit, p);
+  const btn = h('button', { type: 'submit', class: 'btn p' }, prev ? ty('resend') : ty('sendReport')) as HTMLButtonElement;
+  const note = h('textarea', { rows: 2 }) as HTMLTextAreaElement;
+  const fileIn = h('input', { type: 'file', required: true }) as HTMLInputElement;
+  let ff: ReturnType<typeof formFields> | null = null;
+  const body: Node[] = [h('div', { class: 'sm' }, `${unitName(unit)} · ${ty('period')} ${perLabel(r, p)} · ${ty('due')} ${d(p.due)}`),
+    r.instructions ? h('div', { class: 'banner info pre' }, r.instructions) : h('div'),
+    prev?.review_note ? h('div', { class: 'banner warn pre' }, prev.review_note) : h('div')];
+  const start = async () => {
+    let old: Answers = {};
+    if (prev) { const { data } = await sb.rpc('dc_submission', { p_id: prev.id }); old = ((data as { answers?: Answers } | null)?.answers) ?? {}; }
+    if (r.kind === 'form') { ff = formFields(r.form_fields ?? [], old, true); body.push(h('div', { class: 'xs mut' }, `${r.form_no ?? ''} · ${ty('formVer')} ${r.form_version ?? ''}`), ff.node); }
+    else body.push(field(ty('file'), fileIn, { full: true }));
+    body.push(field(ty('note'), note, { full: true }));
+    const { close } = sheet(reqTitle(r), body, [btn], async () => {
+      btn.disabled = true;
+      try {
+        let file: { path: string; name: string } | null = null;
+        if (r.kind === 'file') {
+          const f = fileIn.files?.[0]; if (!f) throw new Error(ty('file'));
+          const path = `rep/${r.id}/${crypto.randomUUID()}/${f.name.replace(/[^\w.\-]+/g, '_').slice(-80)}`;
+          const { error } = await sb.storage.from('dc-files').upload(path, f, { contentType: f.type || undefined, upsert: false });
+          if (error) throw error;
+          file = { path, name: f.name };
+        }
+        await rpc('dc_submit', { p: { requirement_id: r.id, unit_id: unit, period_start: p.start, answers: ff ? ff.read() : null, file_path: file?.path ?? null, file_name: file?.name ?? null, note: note.value } });
+      } catch (e) { if (!(e as { code?: string }).code) toast(errText(e), 'err'); btn.disabled = false; return; }
+      close(); toast(tx('sent')); await refresh();
+    });
+  };
+  void start();
+}
+
+async function openSub(r: Req, id: string) {
+  const { data, error } = await sb.rpc('dc_submission', { p_id: id });
+  if (error || !data) { toast(errText(error), 'err'); return; }
+  const s = data as { id: string; unit_name: string; period_start: string; status: string; answers: Answers | null; form_doc_version: string | null; file_path: string | null; file_name: string | null;
+    note: string | null; submitted_by_name: string | null; submitted_at: string; reviewed_by_name: string | null; reviewed_at: string | null; review_note: string | null; can_review: boolean; submitted_by: string | null };
+  const p = r.periods.find((x) => x.start === s.period_start) ?? { start: s.period_start, end: s.period_start, due: s.period_start };
+  const rn = h('textarea', { rows: 2 }) as HTMLTextAreaElement;
+  const review = async (ok: boolean) => {
+    if (!ok && !rn.value.trim()) { toast(ty('backNeedsNote'), 'err'); return; }
+    try { await rpc('dc_submission_review', { p_id: s.id, p_ok: ok, p_note: rn.value }); } catch { return; }
+    close(); toast(tx('saved')); await refresh();
+  };
+  const formMeta = { no: r.form_no ?? '', title: r.form_title ?? r.title, title_th: null, version: s.form_doc_version, fields: r.form_fields ?? [] };
+  const mine = s.submitted_by === me.employee?.id;
+  const foot: Node[] = [];
+  if (r.kind === 'form') foot.push(h('button', { type: 'button', class: 'btn', onclick: () => printForm(formMeta, { unit: s.unit_name, period: perLabel(r, p), answers: s.answers ?? {}, by: s.submitted_by_name, at: s.submitted_at }) }, ty('print')));
+  if (s.can_review && s.status === 'submitted' && !mine) foot.push(h('button', { type: 'button', class: 'btn p', onclick: () => review(true) }, ty('accept')), h('button', { type: 'button', class: 'btn d', onclick: () => review(false) }, ty('sendBack')));
+  const { close } = sheet(`${reqTitle(r)} · ${s.unit_name}`, [
+    h('div', { class: 'row' }, sPill(s.status), h('span', { class: 'sm' }, `${ty('period')} ${perLabel(r, p)}`)),
+    h('div', { class: 'xs mut' }, `${ty('sentBy')} ${s.submitted_by_name ?? ''} · ${fmtDateTime(s.submitted_at, lang)}${s.form_doc_version ? ` · ${ty('formVer')} ${s.form_doc_version}` : ''}`),
+    s.reviewed_at ? h('div', { class: 'xs mut' }, `${ty('reviewedBy')} ${s.reviewed_by_name ?? ''} · ${fmtDateTime(s.reviewed_at, lang)}${s.review_note ? ' · ' + s.review_note : ''}`) : h('div'),
+    r.kind === 'form' ? formFields(r.form_fields ?? [], s.answers ?? {}, false).node
+      : h('div', null, h('button', { type: 'button', class: 'btn sm', onclick: () => openFile(s.file_path) }, `${ty('open')} ${s.file_name ?? ''}`)),
+    s.note ? h('div', { class: 'banner info pre' }, s.note) : h('div'),
+    s.can_review && s.status === 'submitted' ? (mine ? h('div', { class: 'xs mut' }, ty('ownAccept')) : field(ty('reviewNote'), rn, { full: true })) : h('div'),
+  ], foot);
+}
+
+function editReq(r?: Req) {
+  const ownerOpts = dm.admin ? units.filter((u) => u.active) : units.filter((u) => dm.controls.includes(u.id) || dm.approves.includes(u.id));
+  const ttl = h('input', { value: r?.title ?? '', required: true }) as HTMLInputElement;
+  const ttlTh = h('input', { value: r?.title_th ?? '' }) as HTMLInputElement;
+  const owner = h('select', null, ownerOpts.map((u) => opt(u.id, `${u.code} · ${u.name}`, u.id === r?.owner_unit))) as HTMLSelectElement;
+  const kind = h('select', null, opt('form', ty('k_form'), (r?.kind ?? 'form') === 'form'), opt('file', ty('k_file'), r?.kind === 'file')) as HTMLSelectElement;
+  const usable = forms.filter((f) => ['Effective', 'Under revision'].includes(f.status));
+  const form = h('select', null, opt('', '—', !r?.form_id), usable.map((f) => opt(f.id, `${f.no} · ${title(f)}`, f.id === r?.form_id))) as HTMLSelectElement;
+  const formWrap = field(ty('form'), form, { full: true });
+  const showForm = () => { formWrap.hidden = kind.value !== 'form'; }; kind.onchange = showForm; showForm();
+  const freq = h('select', null, (['monthly', 'quarterly', 'yearly', 'once'] as const).map((k) => opt(k, ty(('f_' + k) as T2), k === (r?.frequency ?? 'monthly')))) as HTMLSelectElement;
+  const due = h('input', { type: 'number', min: 0, max: 90, value: String(r?.due_days ?? 5) }) as HTMLInputElement;
+  const starts = h('input', { type: 'date', value: r?.starts_on ?? today().slice(0, 8) + '01' }) as HTMLInputElement;
+  const ends = h('input', { type: 'date', value: r?.ends_on ?? '' }) as HTMLInputElement;
+  const picked = new Set<string>(r?.units ?? []);
+  const unitBox = h('div', { class: 'checks' }, units.filter((u) => u.active).map((u) => h('label', null,
+    h('input', { type: 'checkbox', checked: picked.has(u.id), onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) picked.add(u.id); else picked.delete(u.id); } }), `${u.code} · ${u.name}`)));
+  const who = new Set<string>(r?.submitters ?? []);
+  const whoBox = h('div', { class: 'checks pick' }, people.map((p) => h('label', null,
+    h('input', { type: 'checkbox', checked: who.has(p.id), onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) who.add(p.id); else who.delete(p.id); } }), `${p.full_name}${p.unit_id ? ' · ' + unitName(p.unit_id) : ''}`)));
+  const ins = h('textarea', { rows: 3 }, r?.instructions ?? '') as HTMLTextAreaElement;
+  const act = h('input', { type: 'checkbox', checked: r?.active ?? true }) as HTMLInputElement;
+  const { close } = sheet(r ? `${ty('editReq')} · ${reqTitle(r)}` : ty('newReq'), [
+    h('div', { class: 'fg' }, field(ty('reqName'), ttl, { full: true }), field(ty('reqNameTh'), ttlTh, { full: true }), field(ty('ownerUnit'), owner), field(ty('kind'), kind), formWrap,
+      field(ty('freq'), freq), field(ty('dueDays'), due), field(ty('startsOn'), starts), field(ty('endsOn'), ends), field(ty('instructions'), ins, { full: true }),
+      h('label', { class: 'chk' }, act, ' ', ty('active'))),
+    h('div', { class: 'dsec' }, ty('sendUnits')), unitBox,
+    h('div', { class: 'dsec' }, ty('submitters')), h('div', { class: 'xs mut' }, ty('submittersHelp')), whoBox,
+  ], [h('button', { type: 'submit', class: 'btn p' }, tx('save'))], async () => {
+    try {
+      await rpc('dc_requirement_save', { p: { id: r?.id, title: ttl.value, title_th: ttlTh.value, owner_unit: owner.value, kind: kind.value, form_id: form.value || null,
+        frequency: freq.value, due_days: due.value, starts_on: starts.value, ends_on: ends.value || null, units: [...picked], submitters: [...who], instructions: ins.value, active: act.checked } });
+    } catch { return; }
     close(); toast(tx('saved')); await refresh();
   });
 }
