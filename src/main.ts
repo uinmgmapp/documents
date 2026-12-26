@@ -116,7 +116,7 @@ async function loadAll() {
 async function refresh() { await loadAll(); render(); }
 
 function render() {
-  const waiting = dm.to_check + dm.to_approve + dm.reviews_due + dm.to_ack + (dm.to_send ?? 0) + (dm.to_accept ?? 0);
+  const waiting = myDrafts().length + myForms().length + myReviews().length + (dm.to_send ?? 0) + (dm.to_accept ?? 0);
   const acts: Node[] = [];
   if (tab === 'register' && !openDoc && canCreate()) acts.push(h('button', { class: 'btn p', onclick: () => editDoc() }, '+ ' + tx('newDoc')));
   if (tab === 'templates' && canCreate() && !builder) acts.push(h('button', { class: 'btn', onclick: () => newForm() }, '+ ' + ty('newForm')));
@@ -125,7 +125,7 @@ function render() {
     root, active: tab === 'dashboard' ? 'dash' : tab === 'work' ? 'work' : 'dc', brand: tx('title'),
     groups: navGroups(me, '../', { dash: { href: undefined, onclick: () => goTab('dashboard') }, work: { href: undefined, onclick: () => goTab('work'), count: waiting || undefined } }),
     title: openDoc ? `${openDoc.no} · ${title(openDoc)}` : tx(tab), crumb: tx('title'), user: me.employee?.email ?? '', acts, onLang: render, tab: openDoc ? 'register' : tab,
-    tabs: tabsFor().map((k) => ({ key: k, label: tx(k), onclick: () => goTab(k), count: k === 'approvals' ? (dm.to_check + dm.to_approve) || undefined : undefined })),
+    tabs: tabsFor().map((k) => ({ key: k, label: tx(k), onclick: () => goTab(k), count: k === 'approvals' ? (dm.to_check + dm.to_approve) || undefined : k === 'work' ? waiting || undefined : undefined })),
   });
   mount(view, openDoc ? docView(openDoc) : tab === 'dashboard' ? dashboardView() : tab === 'work' ? workView() : tab === 'approvals' ? approvalsView() : tab === 'register' ? registerView()
     : tab === 'settings' ? settingsView() : tab === 'templates' ? templatesView() : tab === 'reports' ? reportsView() : libraryView());
@@ -137,7 +137,7 @@ function dashboardView(): Node[] {
   return [
     h('div', { class: 'kpis' },
       kpi(lib.length, tx('inLibrary'), '', () => goTab('library')),
-      kpi(dm.to_ack, tx('toAck'), dm.to_ack ? 'amb' : '', () => goTab('work')),
+      kpi(dm.to_ack, tx('toAck'), dm.to_ack ? 'amb' : '', () => { location.href = '../employee/#docs'; }),
       kpi(dm.to_check + dm.to_approve, `${tx('toCheck')} / ${tx('toApprove')}`, dm.to_check + dm.to_approve ? 'amb' : '', () => goTab('approvals')),
       kpi(dm.reviews_due, tx('reviewsDue'), late.length ? 'red' : dm.reviews_due ? 'amb' : '', () => goTab('work'))),
     reg.length ? card(tx('register'), h('div', { class: 'tw' }, h('table', { class: 't' },
@@ -148,31 +148,44 @@ function dashboardView(): Node[] {
   ].filter(Boolean) as Node[];
 }
 
+/** My document work: drafts I am writing, changes in progress, forms I am designing, reviews due and reports. Checking and approving live in Approvals; reading in Self > Documents. */
+const myDrafts = () => reg.filter((x) => x.manages && (x.status === 'Draft' || x.open_change !== null));
+const myForms = () => forms.filter((f) => f.manages && !!f.draft_fields);
+const myReviews = () => reg.filter((x) => x.manages && x.status === 'Effective' && !x.open_change && x.next_review
+  && x.next_review <= new Date(Date.now() + 7 * 3600e3 + set.remind_days * 864e5).toISOString().slice(0, 10));
 function workView(): Node[] {
-  const acks = lib.filter((x) => x.read_ack && !x.acked);
-  const reviews = reg.filter((x) => x.manages && x.status === 'Effective' && !x.open_change && x.next_review
-    && x.next_review <= new Date(Date.now() + 7 * 3600e3 + set.remind_days * 864e5).toISOString().slice(0, 10));
+  const drafts = myDrafts(), fdrafts = myForms(), reviews = myReviews();
   const nSend = dm.to_send ?? 0, nAccept = dm.to_accept ?? 0;
   const repCard = nSend || nAccept ? card(ty('reports'), h('ul', { class: 'list' },
     nSend ? h('li', { class: 'r', onclick: () => goTab('reports') }, h('div', { class: 'grow' }, ty('reportsToSend')), h('span', { class: 'pill amb' }, String(nSend))) : null,
     nAccept ? h('li', { class: 'r', onclick: () => goTab('reports') }, h('div', { class: 'grow' }, ty('toAccept')), h('span', { class: 'pill amb' }, String(nAccept))) : null)) : null;
-  if (!queue.length && !acks.length && !reviews.length && !repCard) return [h('div', { class: 'empty' }, tx('myWorkEmpty'))];
-  return [
-    ...approvalCards(),
-    acks.length ? card(`${tx('toAck')} (${acks.length})`, h('ul', { class: 'list' }, acks.map((x) => h('li', null,
-      h('div', { class: 'grow' }, h('div', null, h('b', null, x.no), ' · ', title(x)), h('div', { class: 'xs mut' }, `v${x.version} · ${x.unit_name}`)),
-      h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => openFile(x.pdf_path) }, tx('openPdf')),
-        h('button', { class: 'btn sm p', onclick: () => ack(x.id) }, tx('ack'))))))) : null,
+  const waitOf = (x: Doc) => queue.find((q) => q.doc_id === x.id);
+  const out = [
+    drafts.length ? card(`${ty('inProgress')} (${drafts.length})`, h('ul', { class: 'list' }, drafts.map((x) => {
+      const q = waitOf(x);
+      return h('li', { class: 'r', onclick: () => { openDoc = x; tab = 'register'; render(); window.scrollTo(0, 0); } },
+        h('div', { class: 'grow' }, h('div', null, h('b', null, x.no), ' · ', title(x)),
+          h('div', { class: 'xs mut' }, x.open_change ? `${tx(('k_' + x.open_change.kind) as TKey)} · ${q?.waiting_for ? `${q.step === 'check' ? ty('waitCheck') : ty('waitApprove')}: ${q.waiting_for}` : ty('sentForApproval')}` : ty('draftNext'))),
+        stPill(x.status));
+    })), { flush: true }) : null,
+    fdrafts.length ? card(`${ty('formsDesigning')} (${fdrafts.length})`, h('ul', { class: 'list' }, fdrafts.map((f) => h('li', { class: 'r', onclick: () => openBuilder(f.doc_id) },
+      h('div', { class: 'grow' }, h('div', null, h('b', null, f.no), ' · ', title(f)), h('div', { class: 'xs mut' }, `${ty('draftWaiting')} · ${f.unit_name}`)),
+      h('span', { class: 'btn sm' }, ty('design'))))), { flush: true }) : null,
     reviews.length ? card(`${tx('reviewsDue')} (${reviews.length})`, h('ul', { class: 'list' }, reviews.map((x) => h('li', { class: 'r', onclick: () => { openDoc = x; tab = 'register'; render(); } },
       h('div', { class: 'grow' }, h('div', null, h('b', null, x.no), ' · ', title(x)), h('div', { class: 'xs mut' }, `${tx('nextReview')} ${d(x.next_review)}`)),
-      reviewLate(x) ? h('span', { class: 'pill red' }, tx('overdue')) : null)))) : null,
+      reviewLate(x) ? h('span', { class: 'pill red' }, tx('overdue')) : null))), { flush: true }) : null,
     repCard,
   ].filter(Boolean) as Node[];
+  const toDecide = dm.to_check + dm.to_approve;
+  return [
+    toDecide ? h('div', { class: 'banner info row' }, h('span', { class: 'grow' }, `${toDecide} ${ty('toDecideNote')}`), h('button', { class: 'btn sm', onclick: () => goTab('approvals') }, tx('approvals'))) : h('div'),
+    ...(out.length ? out : [h('div', { class: 'empty' }, tx('myWorkEmpty'))]),
+  ];
 }
 
-/** Requests I can check or approve now, and my own requests still waiting (with who they wait for). */
+/** Requests I can check or approve now. My own requests waiting show in My work, with who they wait for. */
 function approvalCards(): Node[] {
-  const act = queue.filter((q) => q.can_decide !== false), wait = queue.filter((q) => q.can_decide === false);
+  const act = queue.filter((q) => q.can_decide !== false);
   const line = (q: QItem) => h('div', { class: 'grow' }, h('div', null, h('b', null, q.no), ' · ', q.title), h('div', { class: 'xs mut' },
     `${tx(('k_' + q.kind) as TKey)}${q.version ? ' v' + q.version : ''} · ${q.unit_name} · ${tx('requestedBy')} ${q.requested_by ?? ''} · ${fmtDateTime(q.requested_at, lang)}`),
     q.note ? h('div', { class: 'sm pre' }, q.note) : null, q.check_result ? checkLine(q.check_result) : null, q.check_note ? h('div', { class: 'xs mut' }, `${tx('checker')}: ${q.checked_by ?? ''} · ${q.check_note}`) : null,
@@ -182,8 +195,6 @@ function approvalCards(): Node[] {
   return [
     act.length ? card(`${tx('toCheck')} / ${tx('toApprove')} (${act.length})`, h('ul', { class: 'list' }, act.map((q) => h('li', null, line(q),
       h('div', { class: 'row' }, ...files(q), h('button', { class: 'btn sm p', onclick: () => decide(q) }, q.step === 'check' ? tx('check') : tx('approve'))))))) : null,
-    wait.length ? card(`${ty('myWaiting')} (${wait.length})`, h('ul', { class: 'list' }, wait.map((q) => h('li', null, line(q),
-      h('div', { class: 'row' }, h('span', { class: 'pill amb' }, `${q.step === 'check' ? ty('waitCheck') : ty('waitApprove')}: ${q.waiting_for ?? '—'}`), ...files(q)))))) : null,
   ].filter(Boolean) as Node[];
 }
 
@@ -231,7 +242,7 @@ function libraryView(): Node[] {
         h('td', { class: 'sm' }, typeName(x.type_code)), h('td', { class: 'sm' }, x.unit_name), h('td', { class: 'mono sm' }, 'v' + x.version), h('td', { class: 'sm' }, d(x.effective_on)),
         h('td', null, h('div', { class: 'row' },
           x.pdf_path ? h('button', { class: 'btn sm', onclick: () => openFile(x.pdf_path) }, tx('openPdf')) : null,
-          x.read_ack ? (x.acked ? h('span', { class: 'pill grn' }, tx('acked')) : h('button', { class: 'btn sm p', onclick: () => ack(x.id) }, tx('ack'))) : null))))))) :
+          x.read_ack && !x.acked ? h('a', { class: 'btn sm', href: '../employee/#docs', title: ty('readInSelf') }, ty('readInSelfBtn')) : null))))))) :
       h('div', { class: 'empty' }, tx('nothing')), { flush: true }),
   ];
 }

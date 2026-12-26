@@ -2,7 +2,9 @@
 import { lang } from './shared/i18n';
 
 const en = {
-  myWaiting: 'Your requests waiting', waitCheck: 'Waiting for check by', waitApprove: 'Waiting for approval by', approvalsNone: 'Nothing to check or approve, and none of your requests are waiting.',
+  inProgress: 'Documents in progress', draftNext: 'Draft: finish it and send it for approval', sentForApproval: 'Sent for approval', formsDesigning: 'Forms you are designing',
+  toDecideNote: 'waiting for you to check or approve.', readInSelf: 'Reading and confirming is done in Self > Documents', readInSelfBtn: 'Read in Self',
+  myWaiting: 'Your requests waiting', waitCheck: 'Waiting for check by', waitApprove: 'Waiting for approval by', approvalsNone: 'Nothing waits for you to check or approve.',
   approvalsHelp: 'A request goes to the document\'s checker first (skipped when the checker is the person asking), then to its approver: the approver named on the document, or the approvers and delegates of its unit (Settings > Unit codes and roles). When nobody else is named, an Admin approves. Nobody approves their own request, except the only Admin when nobody else can.',
   selfOnlyAdmin: 'You asked for this. You can approve it as the only Admin, because nobody else can.', selfOnlyAdminLong: 'You asked for this change yourself. You can approve it only because you are the only Admin and nobody else is named to approve it. Your approval is marked as your own in the record. Name an approver for this unit in Settings so someone else approves next time.',
   ck_title: 'Word check', ck_running: 'Checking the Word file…', ck_ok: 'No problems found in the Word file.', ck_warn: 'Worth fixing before you send:', ck_info: 'Also noticed:',
@@ -56,7 +58,9 @@ const en = {
   formVer: 'form version', allPeriods: 'Last periods', ownAccept: 'Someone else in the asking unit accepts reports you sent.',
 };
 const th: Record<keyof typeof en, string> = {
-  myWaiting: 'คำขอของคุณที่รออยู่', waitCheck: 'รอการตรวจสอบโดย', waitApprove: 'รอการอนุมัติโดย', approvalsNone: 'ไม่มีรายการรอตรวจสอบหรืออนุมัติ และไม่มีคำขอของคุณที่รออยู่',
+  inProgress: 'เอกสารที่กำลังดำเนินการ', draftNext: 'ฉบับร่าง: ทำให้เสร็จแล้วส่งขออนุมัติ', sentForApproval: 'ส่งขออนุมัติแล้ว', formsDesigning: 'แบบฟอร์มที่คุณกำลังออกแบบ',
+  toDecideNote: 'รายการรอคุณตรวจสอบหรืออนุมัติ', readInSelf: 'การอ่านและยืนยันทำได้ที่ ตัวฉัน > เอกสาร', readInSelfBtn: 'อ่านในตัวฉัน',
+  myWaiting: 'คำขอของคุณที่รออยู่', waitCheck: 'รอการตรวจสอบโดย', waitApprove: 'รอการอนุมัติโดย', approvalsNone: 'ไม่มีรายการรอคุณตรวจสอบหรืออนุมัติ',
   approvalsHelp: 'คำขอจะไปที่ผู้ตรวจสอบของเอกสารก่อน (ข้ามไปเมื่อผู้ตรวจสอบเป็นผู้ขอเอง) แล้วไปที่ผู้อนุมัติ: ผู้อนุมัติที่ระบุในเอกสาร หรือผู้อนุมัติและผู้รับมอบหมายของหน่วยงาน (การตั้งค่า > รหัสหน่วยงานและบทบาท) ถ้าไม่มีผู้อื่นที่ระบุไว้ ผู้ดูแลระบบเป็นผู้อนุมัติ ไม่มีใครอนุมัติคำขอของตนเอง ยกเว้นผู้ดูแลระบบคนเดียวเมื่อไม่มีผู้อื่นอนุมัติได้',
   selfOnlyAdmin: 'คุณเป็นผู้ขอ คุณอนุมัติได้ในฐานะผู้ดูแลระบบคนเดียว เพราะไม่มีผู้อื่นอนุมัติได้', selfOnlyAdminLong: 'คุณเป็นผู้ขอเปลี่ยนแปลงนี้เอง คุณอนุมัติได้เพราะคุณเป็นผู้ดูแลระบบคนเดียวและไม่มีผู้อื่นที่ระบุให้อนุมัติ การอนุมัตินี้จะถูกบันทึกว่าเป็นการอนุมัติคำขอของตนเอง ระบุผู้อนุมัติของหน่วยงานนี้ในการตั้งค่า เพื่อให้ผู้อื่นอนุมัติในครั้งต่อไป',
   ck_title: 'ตรวจไฟล์ Word', ck_running: 'กำลังตรวจไฟล์ Word…', ck_ok: 'ไม่พบปัญหาในไฟล์ Word', ck_warn: 'ควรแก้ก่อนส่ง:', ck_info: 'สิ่งที่พบเพิ่มเติม:',
