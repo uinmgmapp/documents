@@ -51,7 +51,9 @@ let set: Settings = { types: [], format: '', first_ver: '1.0', remind_days: 60, 
 let logoUrl = '';
 let tpls: Tpl[] = [], forms: Form[] = [], reqs: Req[] = [];
 let lib: Lib[] = [], reg: Doc[] = [], queue: QItem[] = [], units: Unit[] = [], people: Person[] = [], roles: Role[] = [];
-let tab: Tab = (TABS as readonly string[]).includes(location.hash.slice(1)) ? location.hash.slice(1) as Tab : 'library';
+/** The page in the address: Self/Team in the menu opens the overview, shown as #team (old #dashboard links still work). */
+const hashKey = () => { const k = location.hash.slice(1); return k === 'team' ? 'dashboard' : k; };
+let tab: Tab = (TABS as readonly string[]).includes(hashKey()) ? hashKey() as Tab : 'library';
 let openDoc: Doc | null = null;
 let fq = '', fType = '', fUnit = '', fStatus = '';
 
@@ -69,7 +71,7 @@ const cPill = (s: string) => h('span', { class: `pill ${s === 'done' ? 'grn' : s
 const reviewLate = (x: { next_review: string | null; status: string }) => x.status === 'Effective' && !!x.next_review && x.next_review < today();
 const canCreate = () => dm.admin || dm.controls.length > 0;
 const canSetReq = () => dm.admin || dm.controls.length > 0 || dm.approves.length > 0;
-const goTab = (k: Tab) => { if (!leaveBuilder()) return; builder = null; tab = k; openDoc = null; history.replaceState(null, '', '#' + k); render(); };
+const goTab = (k: Tab) => { if (!leaveBuilder()) return; builder = null; tab = k; openDoc = null; history.replaceState(null, '', '#' + (k === 'dashboard' ? 'team' : k)); render(); };
 const tabsFor = () => TABS.filter((k) => !SIDE.includes(k) && (k !== 'settings' || dm.admin) && (k !== 'register' || dm.admin || reg.length > 0 || canCreate())
   && (k !== 'templates' || tpls.length > 0 || forms.length > 0 || canCreate()) && (k !== 'reports' || reqs.length > 0 || canSetReq()));
 
