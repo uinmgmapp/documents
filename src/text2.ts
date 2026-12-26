@@ -49,6 +49,7 @@ const en = {
   c_title: 'Title', c_type: 'Type', c_class: 'Classification', c_owner: 'Owner', c_first: 'Original issue date', c_prev: 'Previous review date', c_eff: 'Current review date',
   c_next: 'Next review date', c_no: 'Document number', c_ver: 'Version', nameNPos: 'Name and position', signature: 'Signature',
   r_author: 'Prepared by', r_reviewer: 'Reviewed by', r_approver: 'Approved by', pageAuto: 'Page number',
+  st_types: 'Document types', st_units: 'Unit codes and roles', st_pages: 'Page styles',
   formVer: 'form version', allPeriods: 'Last periods', ownAccept: 'Someone else in the asking unit accepts reports you sent.',
 };
 const th: Record<keyof typeof en, string> = {
@@ -99,6 +100,7 @@ const th: Record<keyof typeof en, string> = {
   c_title: 'ชื่อเอกสาร', c_type: 'ประเภทเอกสาร', c_class: 'ระดับเอกสาร', c_owner: 'เจ้าของเอกสาร', c_first: 'จัดทำครั้งแรก', c_prev: 'ทบทวนครั้งก่อน', c_eff: 'ทบทวนครั้งปัจจุบัน',
   c_next: 'ทบทวนครั้งต่อไป', c_no: 'เลขที่เอกสาร', c_ver: 'เวอร์ชัน', nameNPos: 'ชื่อ-ตำแหน่ง', signature: 'ลงชื่อ',
   r_author: 'ผู้จัดทำ', r_reviewer: 'ผู้ทบทวน', r_approver: 'ผู้อนุมัติ', pageAuto: 'เลขหน้า',
+  st_types: 'ประเภทเอกสาร', st_units: 'รหัสหน่วยงานและผู้รับผิดชอบ', st_pages: 'รูปแบบหน้า',
   formVer: 'แบบฟอร์มเวอร์ชัน', allPeriods: 'รอบล่าสุด', ownAccept: 'รายงานที่คุณส่งเองต้องให้คนอื่นในหน่วยงานที่ขอเป็นผู้รับ',
 };
 export type T2 = keyof typeof en;

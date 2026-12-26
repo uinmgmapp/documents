@@ -390,6 +390,8 @@ function request(x: Doc, kind: 'new' | 'change' | 'review' | 'retire') {
 }
 
 // ---------- settings ----------
+type STab = 'types' | 'units' | 'pages';
+let sTab: STab = 'types';
 function settingsView(): Node[] {
   const typeRows = set.types.map((y) => ({ ...y }));
   const roleCard = card(tx('roles'), [h('div', { class: 'xs mut' }, tx('rolesHelp')), h('div', { class: 'tw' }, h('table', { class: 't' },
@@ -399,19 +401,20 @@ function settingsView(): Node[] {
         ...roles.filter((x) => x.unit_id === u.id && x.role === r).map((x) => h('span', { class: 'pill' }, x.name, ' ',
           h('button', { type: 'button', class: 'lnk', onclick: () => setRole(u.id, x.employee_id, r, false) }, '✕'))),
         h('button', { type: 'button', class: 'btn sm ghost', onclick: () => pickRole(u, r) }, '+'))))))))], { flush: true });
-  return [
+  const strip = h('div', { class: 'ptabs' }, ([['types', ty('st_types')], ['units', ty('st_units')], ['pages', ty('st_pages')]] as [STab, string][])
+    .map(([k, l]) => h('button', { class: sTab === k ? 'on' : '', onclick: () => { sTab = k; render(); } }, l)));
+  if (sTab === 'units') return [strip, card(tx('docCodes'), [h('div', { class: 'xs mut' }, tx('docCodesHelp')), h('div', { class: 'tw' }, h('table', { class: 't' },
+      h('thead', null, h('tr', null, h('th', null, tx('unit')), h('th', null, tx('docCode')))),
+      h('tbody', null, units.filter((u) => u.active).map((u) => h('tr', null, h('td', null, h('span', { class: 'ref' }, u.code), ' ', u.name),
+        h('td', { class: 'mono' }, u.doc_code ?? '—'))))))], { flush: true, acts: [h('button', { class: 'btn sm', onclick: editCodes }, tx('edit'))] }), roleCard];
+  if (sTab === 'pages') return [strip, pageStylesCard()];
+  return [strip,
     card(tx('types'), h('div', { class: 'tw' }, h('table', { class: 't' },
       h('thead', null, h('tr', null, ...(['code', 'name', 'cycle', 'cls', 'ackCol', 'active'] as TKey[]).map((k) => h('th', null, tx(k))))),
       h('tbody', null, typeRows.map((y) => h('tr', null, h('td', null, h('span', { class: 'ref' }, y.code)), h('td', null, typeName(y.code)), h('td', null, String(y.cycle)),
         h('td', null, y.cls), h('td', null, y.ack ? tx('yes') : tx('no2')), h('td', null, y.active ? tx('yes') : tx('no2'))))))),
       { flush: true, acts: [h('button', { class: 'btn sm', onclick: editSettings }, tx('edit'))] }),
     card(null, h('div', { class: 'sm' }, `${tx('format')}: ${set.format} · ${tx('firstVer')}: ${set.first_ver} · ${tx('remindDays')}: ${set.remind_days}`)),
-    card(tx('docCodes'), [h('div', { class: 'xs mut' }, tx('docCodesHelp')), h('div', { class: 'tw' }, h('table', { class: 't' },
-      h('thead', null, h('tr', null, h('th', null, tx('unit')), h('th', null, tx('docCode')))),
-      h('tbody', null, units.filter((u) => u.active).map((u) => h('tr', null, h('td', null, h('span', { class: 'ref' }, u.code), ' ', u.name),
-        h('td', { class: 'mono' }, u.doc_code ?? '—'))))))], { flush: true, acts: [h('button', { class: 'btn sm', onclick: editCodes }, tx('edit'))] }),
-    roleCard,
-    pageStylesCard(),
   ];
 }
 
