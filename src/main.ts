@@ -28,10 +28,10 @@ type Change = { id: string; kind: string; version: string | null; note: string |
 type QItem = Change & { doc_id: string; no: string; title: string; unit_name: string; step: 'check' | 'approve'; current_version: string | null };
 type Unit = { id: string; code: string; name: string; parent_id: string | null; active: boolean; doc_code: string | null };
 type Person = { id: string; full_name: string; unit_id: string | null };
-type FType = 'heading' | 'text' | 'long' | 'number' | 'date' | 'choice' | 'yesno' | 'table';
-type Field = { key: string; label: string; label_th?: string; type: FType; required?: boolean; options?: string[]; columns?: { key: string; label: string }[]; help?: string };
+type FType = 'heading' | 'info' | 'text' | 'long' | 'number' | 'date' | 'choice' | 'checks' | 'yesno' | 'rating' | 'table' | 'photo' | 'file' | 'signature' | 'auto';
+type Field = { key: string; label: string; label_th?: string; type: FType; required?: boolean; options?: string[]; columns?: { key: string; label: string }[]; help?: string; source?: 'unit' | 'period' | 'name' | 'date' };
 type Tpl = { id: string; no: string; title: string; title_th: string | null; unit_name: string; version: string | null; source_path: string | null; source_name: string | null; pdf_path: string | null };
-type Form = { id: string; doc_id: string; no: string; title: string; title_th: string | null; version: string | null; status: string; unit_name: string; fields: Field[]; manages: boolean };
+type Form = { id: string; doc_id: string; no: string; title: string; title_th: string | null; version: string | null; status: string; unit_name: string; fields: Field[]; draft_fields: Field[] | null; fields_version: string | null; manages: boolean };
 type Period = { start: string; end: string; due: string };
 type SubRow = { id: string; unit_id: string; period_start: string; status: 'submitted' | 'accepted' | 'returned'; submitted_at: string; submitted_by: string | null; review_note: string | null };
 type Req = { id: string; title: string; title_th: string | null; owner_unit: string; owner_unit_name: string; kind: 'form' | 'file'; form_id: string | null; form_no: string | null;
@@ -66,7 +66,7 @@ const cPill = (s: string) => h('span', { class: `pill ${s === 'done' ? 'grn' : s
 const reviewLate = (x: { next_review: string | null; status: string }) => x.status === 'Effective' && !!x.next_review && x.next_review < today();
 const canCreate = () => dm.admin || dm.controls.length > 0;
 const canSetReq = () => dm.admin || dm.controls.length > 0 || dm.approves.length > 0;
-const goTab = (k: Tab) => { tab = k; openDoc = null; history.replaceState(null, '', '#' + k); render(); };
+const goTab = (k: Tab) => { if (!leaveBuilder()) return; builder = null; tab = k; openDoc = null; history.replaceState(null, '', '#' + k); render(); };
 const tabsFor = () => TABS.filter((k) => !SIDE.includes(k) && (k !== 'settings' || dm.admin) && (k !== 'register' || dm.admin || reg.length > 0 || canCreate())
   && (k !== 'templates' || tpls.length > 0 || forms.length > 0 || canCreate()) && (k !== 'reports' || reqs.length > 0 || canSetReq()));
 
@@ -112,7 +112,7 @@ function render() {
   const waiting = dm.to_check + dm.to_approve + dm.reviews_due + dm.to_ack + (dm.to_send ?? 0) + (dm.to_accept ?? 0);
   const acts: Node[] = [];
   if (tab === 'register' && !openDoc && canCreate()) acts.push(h('button', { class: 'btn p', onclick: () => editDoc() }, '+ ' + tx('newDoc')));
-  if (tab === 'templates' && canCreate()) acts.push(h('button', { class: 'btn', onclick: () => newForm() }, '+ ' + ty('newForm')));
+  if (tab === 'templates' && canCreate() && !builder) acts.push(h('button', { class: 'btn', onclick: () => newForm() }, '+ ' + ty('newForm')));
   if (tab === 'reports' && canSetReq()) acts.push(h('button', { class: 'btn p', onclick: () => editReq() }, '+ ' + ty('newReq')));
   const view = shell({
     root, active: tab === 'dashboard' ? 'dash' : tab === 'work' ? 'work' : 'dc', brand: tx('title'),
@@ -480,10 +480,11 @@ function checkLine(r: CheckResult): Node {
 // ---------- templates and fill-in forms ----------
 const fLabel = (f: { label: string; label_th?: string }) => (lang === 'th' && f.label_th ? f.label_th : f.label);
 const dl = (blob: Blob, name: string) => { const a = h('a', { href: URL.createObjectURL(blob), download: name }); document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); };
+const ANSWERLESS: FType[] = ['heading', 'info', 'signature', 'auto'];
 
 function templatesView(): Node[] {
+  if (builder) return builderView();
   const mine = reg.filter((x) => x.manages && x.status !== 'Obsolete');
-  const fmFree = reg.filter((x) => x.manages && x.type_code === 'FM' && x.status !== 'Obsolete' && !forms.some((f) => f.doc_id === x.id));
   return [
     card(ty('tplWord'), [h('div', { class: 'xs mut' }, ty('tplWordHelp')), tpls.length ? h('ul', { class: 'list' }, tpls.map((x) => h('li', null,
       h('div', { class: 'grow' }, h('div', null, h('b', null, x.no), ' · ', title(x)), h('div', { class: 'xs mut' }, `v${x.version ?? ''} · ${x.unit_name} · ${x.source_name ?? ''}`)),
@@ -492,11 +493,12 @@ function templatesView(): Node[] {
       : h('div', { class: 'empty' }, ty('tplNone'))]),
     card(ty('forms'), [h('div', { class: 'xs mut' }, ty('formsHelp')), forms.length ? h('ul', { class: 'list' }, forms.map((f) => h('li', null,
       h('div', { class: 'grow' }, h('div', null, h('b', null, f.no), ' · ', title(f), ' ', f.status !== 'Effective' ? stPill(f.status) : null),
-        h('div', { class: 'xs mut' }, `${f.version ? 'v' + f.version + ' · ' : ''}${f.unit_name} · ${f.fields.filter((x) => x.type !== 'heading').length} ${ty('fields')}`)),
-      h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => previewForm(f) }, ty('preview')),
-        f.manages ? h('button', { class: 'btn sm', onclick: () => designForm(f.doc_id, f.no, f.fields) }, ty('design')) : null))))
-      : h('div', { class: 'empty' }, ty('formsNone')),
-    canCreate() && !fmFree.length && !forms.length ? h('div', { class: 'xs mut' }, ty('noFmDocs')) : h('div')]),
+        h('div', { class: 'xs mut' }, f.fields.length ? `${ty('liveVer')} v${f.fields_version ?? f.version ?? ''} · ${f.unit_name} · ${f.fields.filter((x) => !ANSWERLESS.includes(x.type)).length} ${ty('fields')}`
+          : `${ty('notLive')} · ${f.unit_name}`),
+        f.draft_fields ? h('div', { class: 'xs' }, h('span', { class: 'pill amb' }, ty('draftWaiting'))) : null),
+      h('div', { class: 'row' }, f.fields.length ? h('button', { class: 'btn sm', onclick: () => tryForm(f, f.fields) }, ty('tryIt')) : null,
+        f.manages ? h('button', { class: 'btn sm p', onclick: () => openBuilder(f.doc_id) }, ty('design')) : null))))
+      : h('div', { class: 'empty' }, ty('formsNone'))]),
   ];
 }
 
@@ -526,78 +528,191 @@ function newForm() {
   if (!free.length) { toast(ty('noFmDocs'), 'err'); return; }
   const doc = h('select', null, free.map((x) => opt(x.id, `${x.no} · ${title(x)}`))) as HTMLSelectElement;
   const { close } = sheet(ty('newForm'), [field(ty('formFor'), doc, { full: true, help: ty('formForHelp') })],
-    [h('button', { type: 'submit', class: 'btn p' }, ty('design'))], () => {
-      const x = free.find((y) => y.id === doc.value)!; close();
-      designForm(x.id, x.no, [{ key: 'f1', label: 'Details', type: 'long', required: true }]);
-    });
+    [h('button', { type: 'submit', class: 'btn p' }, ty('design'))], () => { close(); openBuilder(doc.value); });
 }
 
-const FTYPES: FType[] = ['heading', 'text', 'long', 'number', 'date', 'choice', 'yesno', 'table'];
+// ----- the builder: sections of blocks, with the printed page beside it -----
+type Section = { key: string; title: string; title_th: string; blocks: Field[] };
+type Builder = { docId: string; no: string; title: string; title_th: string | null; version: string | null; live: boolean; sections: Section[]; dirty: boolean; showPv: boolean };
+let builder: Builder | null = null;
+const BLOCKS: FType[] = ['text', 'long', 'number', 'date', 'choice', 'checks', 'yesno', 'rating', 'table', 'photo', 'file', 'info', 'signature', 'auto'];
+const AUTO_SRC = ['unit', 'period', 'name', 'date'] as const;
 const lines = (v: string) => v.split('\n').map((z) => z.trim()).filter(Boolean);
-function designForm(docId: string, no: string, start: Field[]) {
-  const list: Field[] = start.map((f) => ({ ...f, options: f.options ? [...f.options] : undefined, columns: f.columns ? f.columns.map((c) => ({ ...c })) : undefined }));
-  const box = h('div', { class: 'fdesign' });
-  const newKey = () => { let i = list.length + 1; while (list.some((f) => f.key === 'f' + i)) i++; return 'f' + i; };
-  const draw = () => {
-    box.replaceChildren(...list.map((f, i) => {
-      const lab = h('input', { value: f.label, required: true, oninput: (e: Event) => { f.label = (e.target as HTMLInputElement).value; } });
-      const labTh = h('input', { value: f.label_th ?? '', oninput: (e: Event) => { f.label_th = (e.target as HTMLInputElement).value; } });
-      const typ = h('select', { onchange: (e: Event) => { f.type = (e.target as HTMLSelectElement).value as FType; draw(); } }, FTYPES.map((k) => opt(k, ty(('ft_' + k) as T2), k === f.type)));
-      const req = h('input', { type: 'checkbox', checked: !!f.required, onchange: (e: Event) => { f.required = (e.target as HTMLInputElement).checked; } });
-      const extra: Node[] = [];
-      if (f.type === 'choice') extra.push(field(ty('options'), h('textarea', { rows: 3, oninput: (e: Event) => { f.options = lines((e.target as HTMLTextAreaElement).value); } }, (f.options ?? []).join('\n')), { full: true }));
-      if (f.type === 'table') extra.push(field(ty('columns'), h('textarea', { rows: 3, oninput: (e: Event) => {
-        const names = lines((e.target as HTMLTextAreaElement).value);
-        f.columns = names.map((n, j) => ({ key: f.columns?.[j]?.key ?? 'c' + (j + 1), label: n }));
-      } }, (f.columns ?? []).map((c) => c.label).join('\n')), { full: true }));
-      if (f.type !== 'heading') extra.push(field(ty('help'), h('input', { value: f.help ?? '', oninput: (e: Event) => { f.help = (e.target as HTMLInputElement).value; } }), { full: true }));
-      const move = (to: number) => { if (to < 0 || to >= list.length) return; const [x] = list.splice(i, 1); list.splice(to, 0, x); draw(); };
-      return h('div', { class: 'frow' },
-        h('div', { class: 'row' }, h('b', null, `${i + 1}.`), h('span', { class: 'grow' }),
-          h('button', { type: 'button', class: 'btn sm ghost', onclick: () => move(i - 1), disabled: i === 0 || undefined }, '↑ ' + ty('up')),
-          h('button', { type: 'button', class: 'btn sm ghost', onclick: () => move(i + 1), disabled: i === list.length - 1 || undefined }, '↓ ' + ty('down')),
-          h('button', { type: 'button', class: 'btn sm ghost d', onclick: () => { list.splice(i, 1); draw(); }, disabled: list.length === 1 || undefined }, ty('remove'))),
-        h('div', { class: 'fg' }, field(ty('label'), lab), field(ty('labelTh'), labTh), field(ty('ftype'), typ),
-          f.type !== 'heading' ? h('label', { class: 'chk' }, req, ' ', ty('required')) : h('div'), ...extra));
-    }), h('button', { type: 'button', class: 'btn sm', onclick: () => { list.push({ key: newKey(), label: '', type: 'text' }); draw(); } }, '+ ' + ty('addField')));
+const uid = () => Math.random().toString(36).slice(2, 8);
+const builderDirty = () => !!builder?.dirty;
+const leaveBuilder = () => !builderDirty() || confirm(ty('leaveUnsaved'));
+
+function toSections(fields: Field[]): Section[] {
+  const out: Section[] = [];
+  for (const f of fields) {
+    if (f.type === 'heading') { out.push({ key: f.key, title: f.label, title_th: f.label_th ?? '', blocks: [] }); continue; }
+    if (!out.length) out.push({ key: 's' + uid(), title: '', title_th: '', blocks: [] });
+    out[out.length - 1].blocks.push(structuredClone(f));
+  }
+  return out.length ? out : [{ key: 's' + uid(), title: '', title_th: '', blocks: [{ key: 'f' + uid(), label: '', type: 'text' }] }];
+}
+function fromSections(ss: Section[]): Field[] {
+  return ss.flatMap((s) => [...(s.title.trim() ? [{ key: s.key, label: s.title.trim(), label_th: s.title_th.trim() || undefined, type: 'heading' as FType }] : []),
+    ...s.blocks.map((f) => ({ key: f.key, label: f.label.trim(), label_th: f.label_th?.trim() || undefined, type: f.type,
+      required: !ANSWERLESS.includes(f.type) && !!f.required, help: f.help?.trim() || undefined,
+      options: ['choice', 'checks'].includes(f.type) ? f.options ?? [] : undefined, columns: f.type === 'table' ? f.columns ?? [] : undefined,
+      source: f.type === 'auto' ? f.source ?? 'unit' : undefined }))]);
+}
+
+function openBuilder(docId: string) {
+  const x = reg.find((d) => d.id === docId); const f = forms.find((y) => y.doc_id === docId);
+  if (!x) return;
+  builder = { docId, no: x.no, title: x.title, title_th: x.title_th, version: x.version, live: !!f?.fields.length,
+    sections: toSections(f?.draft_fields ?? (f?.fields.length ? f.fields : [{ key: 'f1', label: ty('details'), type: 'long', required: true }])), dirty: false, showPv: false };
+  tab = 'templates'; openDoc = null; history.replaceState(null, '', '#templates'); render();
+}
+
+function builderView(): Node[] {
+  const B = builder!;
+  const status = h('span', { class: 'pill amb', hidden: !B.dirty || undefined }, ty('unsaved'));
+  const pv = h('div', { class: 'pvpage' });
+  const meta = () => ({ no: B.no, title: B.title, title_th: B.title_th, version: B.version, fields: fromSections(B.sections) });
+  const drawPv = () => pv.replaceChildren(paperOf(meta(), null));
+  const touch = () => { B.dirty = true; status.hidden = false; drawPv(); };
+  const redraw = () => { B.dirty = true; render(); };
+  const save = async () => {
+    const fields = fromSections(B.sections);
+    if (B.sections.slice(1).some((s) => !s.title.trim())) { toast(ty('secNeedsTitle'), 'err'); return; }
+    try { await rpc('dc_form_save', { p_doc: B.docId, p_fields: fields }); } catch { return; }
+    B.dirty = false; toast(ty('draftSaved')); await loadAll(); render();
   };
-  draw();
-  const { close } = sheet(`${ty('design')} · ${no}`, [box], [
-    h('button', { type: 'button', class: 'btn', onclick: () => previewForm({ no, title: no, title_th: null, version: null, fields: list }) }, ty('preview')),
-    h('button', { type: 'submit', class: 'btn p' }, tx('save'))], async () => {
-    const clean = list.map((f) => ({ key: f.key, label: f.label.trim(), label_th: f.label_th?.trim() || undefined, type: f.type, required: f.type !== 'heading' && !!f.required,
-      options: f.type === 'choice' ? f.options ?? [] : undefined, columns: f.type === 'table' ? f.columns ?? [] : undefined, help: f.help?.trim() || undefined }));
-    try { await rpc('dc_form_save', { p_doc: docId, p_fields: clean }); } catch { return; }
-    close(); toast(tx('saved')); await refresh();
-  });
+  const moveIn = <T,>(arr: T[], i: number, d: number) => { const j = i + d; if (j < 0 || j >= arr.length) return; [arr[i], arr[j]] = [arr[j], arr[i]]; redraw(); };
+  const inp = (v: string | undefined, on: (s: string) => void, attrs: Record<string, unknown> = {}) =>
+    h('input', { value: v ?? '', ...attrs, oninput: (e: Event) => { on((e.target as HTMLInputElement).value); touch(); } });
+  const area = (v: string, on: (s: string) => void, rows = 3) => h('textarea', { rows, oninput: (e: Event) => { on((e.target as HTMLTextAreaElement).value); touch(); } }, v);
+
+  const blockCard = (s: Section, f: Field, i: number) => {
+    const settings: Node[] = [];
+    const lab = f.type === 'info' ? ty('infoText') : f.type === 'signature' ? ty('signWho') : ty('label');
+    if (f.type === 'info') settings.push(field(lab, area(f.label, (v) => { f.label = v; }), { full: true }), field(ty('labelTh'), area(f.label_th ?? '', (v) => { f.label_th = v; }), { full: true }));
+    else settings.push(field(lab, inp(f.label, (v) => { f.label = v; })), field(ty('labelTh'), inp(f.label_th, (v) => { f.label_th = v; })));
+    if (['choice', 'checks'].includes(f.type)) settings.push(field(ty('options'), area((f.options ?? []).join('\n'), (v) => { f.options = lines(v); }), { full: true }));
+    if (f.type === 'table') settings.push(field(ty('columns'), area((f.columns ?? []).map((c) => c.label).join('\n'), (v) => {
+      f.columns = lines(v).map((n, j) => ({ key: f.columns?.[j]?.key ?? 'c' + (j + 1), label: n }));
+    }), { full: true }));
+    if (f.type === 'auto') settings.push(field(ty('autoShows'), h('select', { onchange: (e: Event) => { f.source = (e.target as HTMLSelectElement).value as Field['source']; touch(); } },
+      AUTO_SRC.map((k) => opt(k, ty(('auto_' + k) as T2), k === (f.source ?? 'unit'))))));
+    if (!['info', 'signature', 'auto'].includes(f.type)) settings.push(field(ty('help'), inp(f.help, (v) => { f.help = v; })));
+    if (!ANSWERLESS.includes(f.type)) settings.push(h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!f.required, onchange: (e: Event) => { f.required = (e.target as HTMLInputElement).checked; touch(); } }), ' ', ty('required')));
+    return h('div', { class: 'fblk' },
+      h('div', { class: 'row' }, h('span', { class: 'pill' }, ty(('ft_' + f.type) as T2)), h('span', { class: 'grow' }),
+        h('button', { type: 'button', class: 'btn sm ghost', title: ty('up'), onclick: () => moveIn(s.blocks, i, -1), disabled: i === 0 || undefined }, '↑'),
+        h('button', { type: 'button', class: 'btn sm ghost', title: ty('down'), onclick: () => moveIn(s.blocks, i, 1), disabled: i === s.blocks.length - 1 || undefined }, '↓'),
+        h('button', { type: 'button', class: 'btn sm ghost', title: ty('copy'), onclick: () => { s.blocks.splice(i + 1, 0, { ...structuredClone(f), key: 'f' + uid() }); redraw(); } }, '⧉'),
+        h('button', { type: 'button', class: 'btn sm ghost d', title: ty('remove'), onclick: () => { s.blocks.splice(i, 1); redraw(); } }, '✕')),
+      h('div', { class: 'fg' }, settings));
+  };
+  const addMenu = (s: Section) => {
+    const sel = h('select', null, BLOCKS.map((k) => opt(k, ty(('ft_' + k) as T2)))) as HTMLSelectElement;
+    return h('div', { class: 'row pad0' }, sel, h('button', { type: 'button', class: 'btn sm', onclick: () => {
+      const t = sel.value as FType;
+      s.blocks.push({ key: 'f' + uid(), label: t === 'signature' ? ty('signDefault') : '', type: t, options: ['choice', 'checks'].includes(t) ? [] : undefined,
+        columns: t === 'table' ? [] : undefined, source: t === 'auto' ? 'unit' : undefined });
+      redraw();
+    } }, '+ ' + ty('addBlock')));
+  };
+  const secCards = B.sections.map((s, i) => card(`${ty('section')} ${i + 1}`, [
+    h('div', { class: 'fg' }, field(i === 0 ? ty('secTitleOpt') : ty('secTitle'), inp(s.title, (v) => { s.title = v; })), field(ty('secTitleTh'), inp(s.title_th, (v) => { s.title_th = v; }))),
+    s.blocks.length ? h('div', { class: 'fblks' }, s.blocks.map((f, j) => blockCard(s, f, j))) : h('div', { class: 'xs mut' }, ty('noBlocks')),
+    addMenu(s),
+  ], { acts: [
+    h('button', { type: 'button', class: 'btn sm ghost', onclick: () => moveIn(B.sections, i, -1), disabled: i === 0 || undefined }, '↑'),
+    h('button', { type: 'button', class: 'btn sm ghost', onclick: () => moveIn(B.sections, i, 1), disabled: i === B.sections.length - 1 || undefined }, '↓'),
+    h('button', { type: 'button', class: 'btn sm ghost', onclick: () => { B.sections.splice(i + 1, 0, { ...structuredClone(s), key: 's' + uid(), title: s.title ? s.title + ' (2)' : '', blocks: s.blocks.map((b) => ({ ...structuredClone(b), key: 'f' + uid() })) }); redraw(); } }, ty('copy')),
+    B.sections.length > 1 ? h('button', { type: 'button', class: 'btn sm ghost d', onclick: () => { if (s.blocks.length && !confirm(ty('removeSecQ'))) return; B.sections.splice(i, 1); redraw(); } }, ty('remove')) : null,
+  ].filter((n): n is HTMLButtonElement => !!n) }));
+  drawPv();
+  const top = card(`${ty('design')} · ${B.no}`, [
+    h('div', { class: 'sm' }, lang === 'th' && B.title_th ? B.title_th : B.title),
+    h('div', { class: 'banner info' }, B.live ? ty('draftRuleLive').replace('{no}', B.no) : ty('draftRuleNew').replace('{no}', B.no)),
+    h('div', { class: 'fbtog row' }, h('button', { type: 'button', class: `btn sm ${B.showPv ? '' : 'p'}`, onclick: () => { B.showPv = false; render(); } }, ty('edit')),
+      h('button', { type: 'button', class: `btn sm ${B.showPv ? 'p' : ''}`, onclick: () => { B.showPv = true; render(); } }, ty('preview'))),
+  ], { acts: [status,
+    h('button', { type: 'button', class: 'btn sm', onclick: () => tryForm(meta(), meta().fields) }, ty('tryIt')),
+    h('button', { type: 'button', class: 'btn sm', onclick: () => printForm(meta(), null) }, ty('print')),
+    h('button', { type: 'button', class: 'btn sm p', onclick: save }, ty('saveDraft'))] });
+  return [
+    h('button', { class: 'backbtn', onclick: () => { if (!leaveBuilder()) return; builder = null; render(); } }, '← ' + ty('forms')),
+    top,
+    h('div', { class: `fb ${B.showPv ? 'show-pv' : ''}` },
+      h('div', { class: 'ed' }, secCards, h('button', { type: 'button', class: 'btn', onclick: () => { B.sections.push({ key: 's' + uid(), title: '', title_th: '', blocks: [] }); redraw(); } }, '+ ' + ty('addSection'))),
+      h('div', { class: 'pv' }, h('div', { class: 'xs mut' }, ty('pvHelp')), pv)),
+  ];
 }
 
 type Answers = Record<string, unknown>;
-/** Draws a form's fields; returns the node and a reader for the answers. */
-function formFields(fields: Field[], answers: Answers, edit: boolean): { node: Node; read: () => Answers } {
-  const readers: (() => void)[] = []; const out: Answers = { ...answers };
+type FillCtx = { reqId?: string; auto?: Partial<Record<'unit' | 'period' | 'name' | 'date', string>> };
+type Attach = { path: string; name: string };
+/** Draws a form's fields; returns the node, a reader for the answers and whether an upload is still running. */
+function formFields(fields: Field[], answers: Answers, edit: boolean, ctx: FillCtx = {}): { node: Node; read: () => Answers; busy: () => boolean } {
+  const readers: (() => void)[] = []; const out: Answers = { ...answers }; let uploading = 0;
   const node = h('div', { class: 'ffill' }, fields.map((f) => {
     if (f.type === 'heading') return h('div', { class: 'dsec' }, fLabel(f));
+    if (f.type === 'info') return h('div', { class: 'banner info pre' }, fLabel(f));
     const v = answers[f.key];
-    const lab = fLabel(f) + (f.required && edit ? ' *' : '');
+    const lab = fLabel(f) + (f.required && edit && !ANSWERLESS.includes(f.type) ? ' *' : '');
+    if (f.type === 'signature') return h('div', { class: 'kv' }, h('div', { class: 'k' }, lab), h('div', { class: 'v xs mut' }, ty('signOnPaper')));
+    if (f.type === 'auto') {
+      const val = edit ? ctx.auto?.[f.source ?? 'unit'] ?? '' : (v as string | undefined) ?? '';
+      if (edit) readers.push(() => { out[f.key] = val; });
+      return h('div', { class: 'kv' }, h('div', { class: 'k' }, lab), h('div', { class: 'v' }, val || h('span', { class: 'xs mut' }, ty('autoLater'))));
+    }
     if (!edit) {
       let shown: Node | string = v == null || v === '' ? '—' : String(v);
       if (f.type === 'yesno') shown = v === true ? ty('yes') : v === false ? ty('no') : '—';
       if (f.type === 'date' && typeof v === 'string' && v) shown = d(v);
+      if (f.type === 'checks') shown = Array.isArray(v) && v.length ? (v as string[]).join(', ') : '—';
+      if (f.type === 'rating') shown = typeof v === 'number' ? `${'★'.repeat(v)}${'☆'.repeat(5 - v)} (${v}/5)` : '—';
       if (f.type === 'table') shown = tableOf(f, Array.isArray(v) ? v as Record<string, string>[] : [], false).node;
+      if ((f.type === 'photo' || f.type === 'file') && v && typeof v === 'object') { const a = v as Attach; shown = h('button', { type: 'button', class: 'btn sm', onclick: () => openFile(a.path) }, `${ty('open')} ${a.name}`); }
       return h('div', { class: 'kv' }, h('div', { class: 'k' }, lab), h('div', { class: 'v pre' }, shown));
     }
     let input: HTMLElement;
     if (f.type === 'long') { const el = h('textarea', { rows: 3 }, typeof v === 'string' ? v : '') as HTMLTextAreaElement; input = el; readers.push(() => { out[f.key] = el.value.trim(); }); }
     else if (f.type === 'choice') { const el = h('select', null, opt('', '—', !v), (f.options ?? []).map((o) => opt(o, o, o === v))) as HTMLSelectElement; input = el; readers.push(() => { out[f.key] = el.value; }); }
+    else if (f.type === 'checks') {
+      const picked = new Set<string>(Array.isArray(v) ? v as string[] : []);
+      input = h('div', { class: 'checks' }, (f.options ?? []).map((o) => h('label', null, h('input', { type: 'checkbox', checked: picked.has(o),
+        onchange: (e: Event) => { if ((e.target as HTMLInputElement).checked) picked.add(o); else picked.delete(o); } }), ' ', o)));
+      readers.push(() => { out[f.key] = (f.options ?? []).filter((o) => picked.has(o)); });
+    }
     else if (f.type === 'yesno') { const el = h('select', null, opt('', '—', v == null), opt('y', ty('yes'), v === true), opt('n', ty('no'), v === false)) as HTMLSelectElement; input = el;
       readers.push(() => { out[f.key] = el.value === 'y' ? true : el.value === 'n' ? false : null; }); }
+    else if (f.type === 'rating') {
+      let cur = typeof v === 'number' ? v : 0;
+      const wrap = h('div', { class: 'rate' });
+      const draw = () => wrap.replaceChildren(...[1, 2, 3, 4, 5].map((n) => h('button', { type: 'button', class: `btn sm ${n <= cur ? 'p' : ''}`, onclick: () => { cur = cur === n ? 0 : n; draw(); } }, String(n))));
+      draw(); input = wrap; readers.push(() => { out[f.key] = cur || null; });
+    }
     else if (f.type === 'table') { const t = tableOf(f, Array.isArray(v) ? v as Record<string, string>[] : [], true); input = t.node as HTMLElement; readers.push(() => { out[f.key] = t.read(); }); }
+    else if (f.type === 'photo' || f.type === 'file') {
+      let cur = (v && typeof v === 'object' ? v : null) as Attach | null;
+      const info = h('span', { class: 'xs mut' }, cur ? cur.name : '');
+      const fi = h('input', { type: 'file', accept: f.type === 'photo' ? 'image/*' : undefined, disabled: !ctx.reqId || undefined }) as HTMLInputElement;
+      fi.onchange = async () => {
+        const file = fi.files?.[0]; if (!file || !ctx.reqId) return;
+        if (file.size > 5e6) { toast(ty('tooBig'), 'err'); fi.value = ''; return; }
+        if (f.type === 'photo' && !file.type.startsWith('image/')) { toast(ty('notPhoto'), 'err'); fi.value = ''; return; }
+        uploading++; info.textContent = tx('uploading');
+        const path = `rep/${ctx.reqId}/${crypto.randomUUID()}/${file.name.replace(/[^\w.\-]+/g, '_').slice(-80)}`;
+        const { error } = await sb.storage.from('dc-files').upload(path, file, { contentType: file.type || undefined, upsert: false });
+        uploading--;
+        if (error) { toast(errText(error), 'err'); info.textContent = cur?.name ?? ''; return; }
+        cur = { path, name: file.name }; info.textContent = '✓ ' + file.name;
+      };
+      input = h('div', { class: 'row' }, fi, info, !ctx.reqId ? h('span', { class: 'xs mut' }, ty('noUploadInTry')) : null);
+      readers.push(() => { out[f.key] = cur; });
+    }
     else { const el = h('input', { type: f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text', step: f.type === 'number' ? 'any' : undefined, value: v == null ? '' : String(v) }) as HTMLInputElement;
       input = el; readers.push(() => { out[f.key] = f.type === 'number' ? (el.value === '' ? null : Number(el.value)) : el.value.trim(); }); }
     return field(lab, input, { full: true, help: f.help });
   }));
-  return { node, read: () => { readers.forEach((r) => r()); return out; } };
+  return { node, read: () => { readers.forEach((r) => r()); return out; }, busy: () => uploading > 0 };
 }
 function tableOf(f: Field, rows: Record<string, string>[], edit: boolean): { node: Node; read: () => Record<string, string>[] } {
   const cols = f.columns ?? [];
@@ -612,35 +727,48 @@ function tableOf(f: Field, rows: Record<string, string>[], edit: boolean): { nod
   return { node, read: () => data.map((r) => Object.fromEntries(cols.map((c) => [c.key, (r[c.key] ?? '').trim()]))).filter((r) => Object.values(r).some(Boolean)) };
 }
 
-function previewForm(f: { no: string; title: string; title_th: string | null; version: string | null; fields: Field[] }) {
-  const ff = formFields(f.fields, {}, true);
-  sheet(`${ty('preview')} · ${f.no}`, [h('div', { class: 'sm' }, title(f)), ff.node],
-    [h('button', { type: 'button', class: 'btn', onclick: () => printForm(f, null) }, ty('print'))]);
+type FormMeta = { no: string; title: string; title_th: string | null; version: string | null; fields: Field[] };
+function tryForm(f: FormMeta, fields: Field[]) {
+  const ff = formFields(fields, {}, true, { auto: { unit: unitName(me.employee?.unit_id ?? null) || '—', period: '—', name: me.employee?.full_name ?? '', date: d(today()) } });
+  sheet(`${ty('tryIt')} · ${f.no}`, [h('div', { class: 'sm' }, title(f)), h('div', { class: 'xs mut' }, ty('tryHelp')), ff.node],
+    [h('button', { type: 'button', class: 'btn', onclick: () => printForm(f, { unit: '', period: '', answers: ff.read() }) }, ty('print'))]);
 }
 
-/** Prints a form, blank or with a unit's answers, under the company name and the form's number and version. */
-function printForm(f: { no: string; title: string; title_th: string | null; version: string | null; fields: Field[] }, sub: { unit: string; period: string; answers: Answers; by?: string | null; at?: string | null } | null) {
+/** The printed page: company name, the form's number and version, then every block. Blank when sub is null. */
+function paperOf(f: FormMeta, sub: { unit: string; period: string; answers: Answers; by?: string | null; at?: string | null } | null): HTMLElement {
   const co = lang === 'th' && set.company_th ? set.company_th : set.company ?? '';
+  const box = (on: boolean) => (on ? '☑' : '☐');
   const val = (fl: Field): Node | string => {
     const v = sub?.answers[fl.key];
-    if (fl.type === 'table') {
-      const rows = Array.isArray(v) ? v as Record<string, string>[] : [];
-      const blank = sub ? [] : [{}, {}, {}] as Record<string, string>[];
-      return h('table', { class: 'ptab' }, h('thead', null, h('tr', null, (fl.columns ?? []).map((c) => h('th', null, c.label)))),
-        h('tbody', null, [...rows, ...blank].map((r) => h('tr', null, (fl.columns ?? []).map((c) => h('td', null, r[c.key] ?? ' '))))));
+    switch (fl.type) {
+      case 'table': {
+        const rows = Array.isArray(v) ? v as Record<string, string>[] : [];
+        const blank = sub ? [] : [{}, {}, {}] as Record<string, string>[];
+        return h('table', { class: 'ptab' }, h('thead', null, h('tr', null, (fl.columns ?? []).map((c) => h('th', null, c.label)))),
+          h('tbody', null, [...rows, ...blank].map((r) => h('tr', null, (fl.columns ?? []).map((c) => h('td', null, r[c.key] ?? ' '))))));
+      }
+      case 'choice': return sub ? (v ? String(v) : '—') : (fl.options ?? []).map((o) => '☐ ' + o).join('   ');
+      case 'checks': { const p = Array.isArray(v) ? v as string[] : []; return (fl.options ?? []).map((o) => `${box(p.includes(o))} ${o}`).join('   '); }
+      case 'yesno': return sub ? (v === true ? ty('yes') : v === false ? ty('no') : '—') : `☐ ${ty('yes')}   ☐ ${ty('no')}`;
+      case 'rating': return [1, 2, 3, 4, 5].map((n) => `${box(v === n)} ${n}`).join('   ');
+      case 'photo': case 'file': return sub && v && typeof v === 'object' ? `📎 ${(v as Attach).name}` : sub ? '—' : ' ';
+      case 'date': return sub ? (typeof v === 'string' && v ? d(v) : '—') : ' ';
+      case 'auto': return sub ? String(v ?? '') : ' ';
+      default: return sub ? (v == null || v === '' ? '—' : String(v)) : ' ';
     }
-    if (!sub) return fl.type === 'choice' ? (fl.options ?? []).map((o) => '☐ ' + o).join('   ') : fl.type === 'yesno' ? `☐ ${ty('yes')}   ☐ ${ty('no')}` : ' ';
-    if (fl.type === 'yesno') return v === true ? ty('yes') : v === false ? ty('no') : '—';
-    if (fl.type === 'date' && typeof v === 'string') return d(v);
-    return v == null || v === '' ? '—' : String(v);
   };
-  const doc = h('div', { class: 'printdoc' },
+  return h('div', { class: 'paper' },
     h('div', { class: 'phd' }, h('div', { class: 'pco' }, co), h('div', { class: 'pttl' }, h('div', null, title(f)), h('div', null, `${f.no}${f.version ? ' · v' + f.version : ''}`))),
-    sub ? h('div', { class: 'pto' }, `${tx('unit')}: ${sub.unit} · ${ty('period')}: ${sub.period}`) : null,
+    sub?.unit ? h('div', { class: 'pto' }, `${tx('unit')}: ${sub.unit} · ${ty('period')}: ${sub.period}`) : null,
     f.fields.map((fl) => fl.type === 'heading' ? h('div', { class: 'psub' }, fLabel(fl))
+      : fl.type === 'info' ? h('div', { class: 'pinfo' }, fLabel(fl))
+      : fl.type === 'signature' ? h('div', { class: 'psig' }, h('div', null, h('div', { class: 'line' }), h('div', null, fLabel(fl)), h('div', { class: 'pmut' }, `${ty('nameDate')}`)))
       : fl.type === 'table' ? h('div', null, h('div', null, fLabel(fl)), val(fl))
       : h('table', { class: 'ptab' }, h('tbody', null, h('tr', null, h('th', { class: 'pth' }, fLabel(fl)), h('td', { class: fl.type === 'long' ? 'plong' : undefined }, val(fl)))))),
     sub?.by ? h('div', { class: 'pterms' }, `${ty('sentBy')} ${sub.by}${sub.at ? ' · ' + fmtDateTime(sub.at, lang) : ''}`) : null);
+}
+function printForm(f: FormMeta, sub: Parameters<typeof paperOf>[1]) {
+  const doc = h('div', { class: 'printdoc' }, paperOf(f, sub));
   document.body.appendChild(doc);
   const done = () => { doc.remove(); window.removeEventListener('afterprint', done); };
   window.addEventListener('afterprint', done);
@@ -705,10 +833,11 @@ function sendReport(r: Req, unit: string, p: Period) {
   const start = async () => {
     let old: Answers = {};
     if (prev) { const { data } = await sb.rpc('dc_submission', { p_id: prev.id }); old = ((data as { answers?: Answers } | null)?.answers) ?? {}; }
-    if (r.kind === 'form') { ff = formFields(r.form_fields ?? [], old, true); body.push(h('div', { class: 'xs mut' }, `${r.form_no ?? ''} · ${ty('formVer')} ${r.form_version ?? ''}`), ff.node); }
+    if (r.kind === 'form') { ff = formFields(r.form_fields ?? [], old, true, { reqId: r.id, auto: { unit: unitName(unit), period: perLabel(r, p), name: me.employee?.full_name ?? '', date: d(today()) } }); body.push(h('div', { class: 'xs mut' }, `${r.form_no ?? ''} · ${ty('formVer')} ${r.form_version ?? ''}`), ff.node); }
     else body.push(field(ty('file'), fileIn, { full: true }));
     body.push(field(ty('note'), note, { full: true }));
     const { close } = sheet(reqTitle(r), body, [btn], async () => {
+      if (ff?.busy()) { toast(tx('uploading'), 'err'); return; }
       btn.disabled = true;
       try {
         let file: { path: string; name: string } | null = null;
@@ -731,7 +860,7 @@ async function openSub(r: Req, id: string) {
   const { data, error } = await sb.rpc('dc_submission', { p_id: id });
   if (error || !data) { toast(errText(error), 'err'); return; }
   const s = data as { id: string; unit_name: string; period_start: string; status: string; answers: Answers | null; form_doc_version: string | null; file_path: string | null; file_name: string | null;
-    note: string | null; submitted_by_name: string | null; submitted_at: string; reviewed_by_name: string | null; reviewed_at: string | null; review_note: string | null; can_review: boolean; submitted_by: string | null };
+    note: string | null; form_fields: Field[] | null; submitted_by_name: string | null; submitted_at: string; reviewed_by_name: string | null; reviewed_at: string | null; review_note: string | null; can_review: boolean; submitted_by: string | null };
   const p = r.periods.find((x) => x.start === s.period_start) ?? { start: s.period_start, end: s.period_start, due: s.period_start };
   const rn = h('textarea', { rows: 2 }) as HTMLTextAreaElement;
   const review = async (ok: boolean) => {
@@ -739,7 +868,8 @@ async function openSub(r: Req, id: string) {
     try { await rpc('dc_submission_review', { p_id: s.id, p_ok: ok, p_note: rn.value }); } catch { return; }
     close(); toast(tx('saved')); await refresh();
   };
-  const formMeta = { no: r.form_no ?? '', title: r.form_title ?? r.title, title_th: null, version: s.form_doc_version, fields: r.form_fields ?? [] };
+  const sentFields = s.form_fields ?? r.form_fields ?? [];
+  const formMeta = { no: r.form_no ?? '', title: r.form_title ?? r.title, title_th: null, version: s.form_doc_version, fields: sentFields };
   const mine = s.submitted_by === me.employee?.id;
   const foot: Node[] = [];
   if (r.kind === 'form') foot.push(h('button', { type: 'button', class: 'btn', onclick: () => printForm(formMeta, { unit: s.unit_name, period: perLabel(r, p), answers: s.answers ?? {}, by: s.submitted_by_name, at: s.submitted_at }) }, ty('print')));
@@ -748,7 +878,7 @@ async function openSub(r: Req, id: string) {
     h('div', { class: 'row' }, sPill(s.status), h('span', { class: 'sm' }, `${ty('period')} ${perLabel(r, p)}`)),
     h('div', { class: 'xs mut' }, `${ty('sentBy')} ${s.submitted_by_name ?? ''} · ${fmtDateTime(s.submitted_at, lang)}${s.form_doc_version ? ` · ${ty('formVer')} ${s.form_doc_version}` : ''}`),
     s.reviewed_at ? h('div', { class: 'xs mut' }, `${ty('reviewedBy')} ${s.reviewed_by_name ?? ''} · ${fmtDateTime(s.reviewed_at, lang)}${s.review_note ? ' · ' + s.review_note : ''}`) : h('div'),
-    r.kind === 'form' ? formFields(r.form_fields ?? [], s.answers ?? {}, false).node
+    r.kind === 'form' ? formFields(sentFields, s.answers ?? {}, false).node
       : h('div', null, h('button', { type: 'button', class: 'btn sm', onclick: () => openFile(s.file_path) }, `${ty('open')} ${s.file_name ?? ''}`)),
     s.note ? h('div', { class: 'banner info pre' }, s.note) : h('div'),
     s.can_review && s.status === 'submitted' ? (mine ? h('div', { class: 'xs mut' }, ty('ownAccept')) : field(ty('reviewNote'), rn, { full: true })) : h('div'),

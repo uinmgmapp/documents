@@ -30,6 +30,16 @@ const en = {
   period: 'Period', due: 'Due', late: 'Late', s_missing: 'Not sent', s_submitted: 'Waiting for review', s_accepted: 'Accepted', s_returned: 'Sent back',
   sendReport: 'Send', resend: 'Send again', file: 'File', note: 'Note', accept: 'Accept', sendBack: 'Send back', reviewNote: 'Note to the unit', backNeedsNote: 'Say what needs to change.',
   sentBy: 'Sent by', reviewedBy: 'Reviewed by', open: 'Open', nothingToSend: 'Nothing to send right now.', toAccept: 'Reports to accept', reportsToSend: 'Reports to send',
+  ft_info: 'Instructions', ft_checks: 'Tick many', ft_rating: 'Rating 1 to 5', ft_photo: 'Photo', ft_file: 'File', ft_signature: 'Signature box', ft_auto: 'Filled in for the sender',
+  auto_unit: 'Unit', auto_period: 'Period', auto_name: 'Sender\'s name', auto_date: 'Date sent', autoShows: 'Shows', autoLater: 'Filled in when sent',
+  infoText: 'Text', signWho: 'Who signs', signDefault: 'Signed by', signOnPaper: 'Signed on the printed copy.', nameDate: 'Name and date',
+  section: 'Section', secTitle: 'Section title', secTitleOpt: 'Section title (optional)', secTitleTh: 'Section title (Thai)', secNeedsTitle: 'Give every section after the first a title.',
+  addBlock: 'Add', addSection: 'Add section', noBlocks: 'No blocks yet.', copy: 'Copy', removeSecQ: 'Remove this section and its blocks?',
+  unsaved: 'Unsaved', saveDraft: 'Save draft', draftSaved: 'Draft saved.', leaveUnsaved: 'Leave without saving your changes?', tryIt: 'Try it', tryHelp: 'Nothing you type here is saved.',
+  pvHelp: 'The printed page', details: 'Details', liveVer: 'Live', notLive: 'Not live yet', draftWaiting: 'Draft changes wait for a new version',
+  draftRuleLive: 'Saved changes are a draft. People keep using the live form until {no} is issued in a new version, then the draft goes live. Reports already sent keep the version they were filled on.',
+  draftRuleNew: 'Saved changes are a draft. The form goes live when {no} is issued (or issued in a new version).',
+  tooBig: 'The file is over 5 MB.', notPhoto: 'Choose a photo.', noUploadInTry: 'Uploads work when a report is sent.', edit: 'Edit',
   formVer: 'form version', allPeriods: 'Last periods', ownAccept: 'Someone else in the asking unit accepts reports you sent.',
 };
 const th: Record<keyof typeof en, string> = {
@@ -61,6 +71,16 @@ const th: Record<keyof typeof en, string> = {
   period: 'รอบ', due: 'กำหนดส่ง', late: 'เลยกำหนด', s_missing: 'ยังไม่ส่ง', s_submitted: 'รอตรวจรับ', s_accepted: 'รับแล้ว', s_returned: 'ส่งกลับแก้ไข',
   sendReport: 'ส่ง', resend: 'ส่งอีกครั้ง', file: 'ไฟล์', note: 'หมายเหตุ', accept: 'รับรายงาน', sendBack: 'ส่งกลับแก้ไข', reviewNote: 'ข้อความถึงหน่วยงาน', backNeedsNote: 'ระบุสิ่งที่ต้องแก้ไข',
   sentBy: 'ส่งโดย', reviewedBy: 'ตรวจโดย', open: 'เปิด', nothingToSend: 'ตอนนี้ไม่มีรายงานที่ต้องส่ง', toAccept: 'รายงานรอตรวจรับ', reportsToSend: 'รายงานที่ต้องส่ง',
+  ft_info: 'คำแนะนำ', ft_checks: 'เลือกได้หลายข้อ', ft_rating: 'ให้คะแนน 1 ถึง 5', ft_photo: 'รูปถ่าย', ft_file: 'ไฟล์', ft_signature: 'ช่องลงชื่อ', ft_auto: 'เติมให้ผู้ส่งอัตโนมัติ',
+  auto_unit: 'หน่วยงาน', auto_period: 'รอบ', auto_name: 'ชื่อผู้ส่ง', auto_date: 'วันที่ส่ง', autoShows: 'แสดง', autoLater: 'เติมเมื่อส่ง',
+  infoText: 'ข้อความ', signWho: 'ผู้ลงชื่อ', signDefault: 'ลงชื่อ', signOnPaper: 'ลงชื่อในฉบับพิมพ์', nameDate: 'ชื่อและวันที่',
+  section: 'ส่วนที่', secTitle: 'ชื่อส่วน', secTitleOpt: 'ชื่อส่วน (ไม่บังคับ)', secTitleTh: 'ชื่อส่วน (ไทย)', secNeedsTitle: 'ตั้งชื่อทุกส่วนหลังจากส่วนแรก',
+  addBlock: 'เพิ่ม', addSection: 'เพิ่มส่วน', noBlocks: 'ยังไม่มีช่อง', copy: 'คัดลอก', removeSecQ: 'ลบส่วนนี้และช่องทั้งหมดในส่วนนี้?',
+  unsaved: 'ยังไม่บันทึก', saveDraft: 'บันทึกร่าง', draftSaved: 'บันทึกร่างแล้ว', leaveUnsaved: 'ออกโดยไม่บันทึกการเปลี่ยนแปลง?', tryIt: 'ลองกรอก', tryHelp: 'สิ่งที่กรอกตรงนี้จะไม่ถูกบันทึก',
+  pvHelp: 'หน้าที่พิมพ์ออกมา', details: 'รายละเอียด', liveVer: 'ใช้งานอยู่', notLive: 'ยังไม่ใช้งาน', draftWaiting: 'ร่างที่แก้ไขรอประกาศเวอร์ชันใหม่',
+  draftRuleLive: 'การแก้ไขที่บันทึกเป็นร่าง ผู้ใช้ยังใช้แบบฟอร์มเดิมจนกว่า {no} จะประกาศเวอร์ชันใหม่ แล้วร่างจึงมีผลใช้ รายงานที่ส่งแล้วคงเวอร์ชันที่ใช้กรอก',
+  draftRuleNew: 'การแก้ไขที่บันทึกเป็นร่าง แบบฟอร์มจะใช้งานได้เมื่อ {no} ประกาศใช้ (หรือประกาศเวอร์ชันใหม่)',
+  tooBig: 'ไฟล์ใหญ่เกิน 5 MB', notPhoto: 'เลือกรูปถ่าย', noUploadInTry: 'แนบไฟล์ได้เมื่อส่งรายงานจริง', edit: 'แก้ไข',
   formVer: 'แบบฟอร์มเวอร์ชัน', allPeriods: 'รอบล่าสุด', ownAccept: 'รายงานที่คุณส่งเองต้องให้คนอื่นในหน่วยงานที่ขอเป็นผู้รับ',
 };
 export type T2 = keyof typeof en;
