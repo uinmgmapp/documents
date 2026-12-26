@@ -2,6 +2,8 @@
 import { lang } from './shared/i18n';
 
 const en = {
+  reportsHow: 'How it works: the unit that needs a report sets a requirement here (what, which units, how often). Each asked unit sends its report from To send below, by uploading the file or filling in the form. Making a document in the register does not send a report. The asking unit sees each period in the grid and accepts or returns what comes in. Who can send for a unit: the people you chose on the requirement; otherwise the unit\'s controllers, approvers and delegates; and if the unit has none, anyone in that unit.',
+  noSender: 'Nobody can send this yet: the unit has no people or roles. Choose who sends, or name a controller for it.',
   wt_draft: 'Draft', wt_review: 'Review', myDrafts: 'Drafts you are writing', wt_draftNone: 'No drafts or forms being designed.', wt_reviewNone: 'No reviews due, reports or requests waiting.',
   wt_checkNone: 'Nothing waits for you to check.', wt_approveNone: 'Nothing waits for you to approve.',
   inProgress: 'Documents in progress', draftNext: 'Draft: finish it and send it for approval', sentForApproval: 'Sent for approval', formsDesigning: 'Forms you are designing',
@@ -60,6 +62,8 @@ const en = {
   formVer: 'form version', allPeriods: 'Last periods', ownAccept: 'Someone else in the asking unit accepts reports you sent.',
 };
 const th: Record<keyof typeof en, string> = {
+  reportsHow: 'วิธีการ: หน่วยงานที่ต้องการรายงานตั้งรายการที่ต้องส่งที่นี่ (อะไร หน่วยงานใด บ่อยแค่ไหน) หน่วยงานที่ถูกขอจะส่งรายงานจาก "ต้องส่ง" ด้านล่าง โดยแนบไฟล์หรือกรอกแบบฟอร์ม การสร้างเอกสารในทะเบียนไม่ใช่การส่งรายงาน หน่วยงานที่ขอจะเห็นแต่ละรอบในตาราง และรับหรือส่งคืนรายงานที่เข้ามา ผู้ส่งแทนหน่วยงาน: ผู้ที่เลือกไว้ในรายการ ถ้าไม่ได้เลือกคือผู้ควบคุม ผู้อนุมัติ และผู้แทนของหน่วยงาน และถ้าหน่วยงานยังไม่มีบทบาทเหล่านี้ คือทุกคนในหน่วยงานนั้น',
+  noSender: 'ยังไม่มีใครส่งได้: หน่วยงานนี้ยังไม่มีพนักงานหรือผู้รับผิดชอบ เลือกผู้ส่ง หรือระบุผู้ควบคุมของหน่วยงาน',
   wt_draft: 'ฉบับร่าง', wt_review: 'ทบทวน', myDrafts: 'ฉบับร่างที่คุณกำลังเขียน', wt_draftNone: 'ไม่มีฉบับร่างหรือแบบฟอร์มที่กำลังออกแบบ', wt_reviewNone: 'ไม่มีเอกสารถึงกำหนดทบทวน รายงาน หรือคำขอที่รออยู่',
   wt_checkNone: 'ไม่มีรายการรอคุณตรวจสอบ', wt_approveNone: 'ไม่มีรายการรอคุณอนุมัติ',
   inProgress: 'เอกสารที่กำลังดำเนินการ', draftNext: 'ฉบับร่าง: ทำให้เสร็จแล้วส่งขออนุมัติ', sentForApproval: 'ส่งขออนุมัติแล้ว', formsDesigning: 'แบบฟอร์มที่คุณกำลังออกแบบ',

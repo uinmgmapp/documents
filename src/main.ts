@@ -38,7 +38,7 @@ type Period = { start: string; end: string; due: string };
 type SubRow = { id: string; unit_id: string; period_start: string; status: 'submitted' | 'accepted' | 'returned'; submitted_at: string; submitted_by: string | null; review_note: string | null };
 type Req = { id: string; title: string; title_th: string | null; owner_unit: string; owner_unit_name: string; kind: 'form' | 'file'; form_id: string | null; form_doc_id: string | null; form_no: string | null;
   form_title: string | null; form_version: string | null; form_fields: Field[] | null; frequency: 'monthly' | 'quarterly' | 'yearly' | 'once'; due_days: number; starts_on: string;
-  ends_on: string | null; units: string[]; submitters: string[]; instructions: string | null; active: boolean; sets: boolean; my_units: string[]; periods: Period[]; subs: SubRow[] };
+  ends_on: string | null; units: string[]; submitters: string[]; instructions: string | null; active: boolean; sets: boolean; my_units: string[]; periods: Period[]; subs: SubRow[] ; no_sender?: string[] };
 type Role = { unit_id: string; employee_id: string; role: 'controller' | 'approver' | 'delegate'; name: string };
 
 const TABS = ['dashboard', 'work', 'library', 'register', 'templates', 'reports', 'settings'] as const;
@@ -158,7 +158,9 @@ function dashboardView(): Node[] {
 const myDrafts = () => reg.filter((x) => x.manages && (x.status === 'Draft' || x.open_change !== null));
 const myForms = () => forms.filter((f) => f.manages && !!f.draft_fields);
 const myReviews = () => reg.filter((x) => x.manages && x.status === 'Effective' && !x.open_change && x.next_review
-  && x.next_review <= new Date(Date.now() + 7 * 3600e3 + set.remind_days * 864e5).toISOString().slice(0, 10));
+  && x.next_review <= new Date(Date.now() + 7 * 3600e3 + reviewWindow(x.review_cycle) * 864e5).toISOString().slice(0, 10));
+/** Days before the next review that it counts as due: the reminder setting, but at most a third of the review cycle. */
+function reviewWindow(cycle: number | null) { return Math.min(set.remind_days, Math.max(1, Math.floor((cycle ?? 12) * 30 / 3))); }
 function workView(): Node[] {
   const drafts = myDrafts().filter((x) => !x.open_change), changes = myDrafts().filter((x) => x.open_change), fdrafts = myForms(), reviews = myReviews();
   const nSend = dm.to_send ?? 0, nAccept = dm.to_accept ?? 0;
@@ -951,6 +953,7 @@ function reportsView(): Node[] {
   }
   const asked = reqs.filter((r) => r.sets);
   return [
+    h('div', { class: 'mut sm' }, ty('reportsHow')),
     card(ty('toSend'), sendRows.length ? h('ul', { class: 'list' }, sendRows) : h('div', { class: 'empty' }, ty('nothingToSend'))),
     ...asked.map((r) => {
       const ps = r.periods.slice(0, 6);
@@ -958,7 +961,7 @@ function reportsView(): Node[] {
         h('div', { class: 'xs mut' }, `${ty(('f_' + r.frequency) as T2)} · ${r.kind === 'form' ? `${ty('k_form')} ${r.form_no ?? ''}` : ty('k_file')} · ${ty('due')} +${r.due_days} · ${r.owner_unit_name}${r.active ? '' : ' · ✕ ' + ty('active')}`),
         ps.length ? h('div', { class: 'tblwrap' }, h('table', { class: 'tbl' },
           h('thead', null, h('tr', null, h('th', null, tx('unit')), ps.map((p) => h('th', null, perLabel(r, p))))),
-          h('tbody', null, r.units.map((u) => h('tr', null, h('td', null, unitName(u)), ps.map((p) => {
+          h('tbody', null, r.units.map((u) => h('tr', null, h('td', null, unitName(u), r.no_sender?.includes(u) ? h('div', { class: 'xs red' }, ty('noSender')) : null), ps.map((p) => {
             const s = subOf(r, u, p);
             return h('td', null, s ? h('button', { class: 'linkbtn', onclick: () => openSub(r, s.id) }, sPill(s.status)) : sPill('missing', p.due < td));
           }))))))
