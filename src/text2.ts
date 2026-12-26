@@ -2,6 +2,9 @@
 import { lang } from './shared/i18n';
 
 const en = {
+  myWaiting: 'Your requests waiting', waitCheck: 'Waiting for check by', waitApprove: 'Waiting for approval by', approvalsNone: 'Nothing to check or approve, and none of your requests are waiting.',
+  approvalsHelp: 'A request goes to the document\'s checker first (skipped when the checker is the person asking), then to its approver: the approver named on the document, or the approvers and delegates of its unit (Settings > Unit codes and roles). When nobody else is named, an Admin approves. Nobody approves their own request, except the only Admin when nobody else can.',
+  selfOnlyAdmin: 'You asked for this. You can approve it as the only Admin, because nobody else can.', selfOnlyAdminLong: 'You asked for this change yourself. You can approve it only because you are the only Admin and nobody else is named to approve it. Your approval is marked as your own in the record. Name an approver for this unit in Settings so someone else approves next time.',
   ck_title: 'Word check', ck_running: 'Checking the Word file…', ck_ok: 'No problems found in the Word file.', ck_warn: 'Worth fixing before you send:', ck_info: 'Also noticed:',
   ck_failed: 'The Word file could not be checked. You can still send it.', ck_none: 'Not checked (no Word file).', ck_sendAnyway: 'You can still send it. The checker and approver see this list.',
   ck_typed_format: '{n}% of the body text has a font or size typed in by hand instead of the Normal style.',
@@ -53,6 +56,9 @@ const en = {
   formVer: 'form version', allPeriods: 'Last periods', ownAccept: 'Someone else in the asking unit accepts reports you sent.',
 };
 const th: Record<keyof typeof en, string> = {
+  myWaiting: 'คำขอของคุณที่รออยู่', waitCheck: 'รอการตรวจสอบโดย', waitApprove: 'รอการอนุมัติโดย', approvalsNone: 'ไม่มีรายการรอตรวจสอบหรืออนุมัติ และไม่มีคำขอของคุณที่รออยู่',
+  approvalsHelp: 'คำขอจะไปที่ผู้ตรวจสอบของเอกสารก่อน (ข้ามไปเมื่อผู้ตรวจสอบเป็นผู้ขอเอง) แล้วไปที่ผู้อนุมัติ: ผู้อนุมัติที่ระบุในเอกสาร หรือผู้อนุมัติและผู้รับมอบหมายของหน่วยงาน (การตั้งค่า > รหัสหน่วยงานและบทบาท) ถ้าไม่มีผู้อื่นที่ระบุไว้ ผู้ดูแลระบบเป็นผู้อนุมัติ ไม่มีใครอนุมัติคำขอของตนเอง ยกเว้นผู้ดูแลระบบคนเดียวเมื่อไม่มีผู้อื่นอนุมัติได้',
+  selfOnlyAdmin: 'คุณเป็นผู้ขอ คุณอนุมัติได้ในฐานะผู้ดูแลระบบคนเดียว เพราะไม่มีผู้อื่นอนุมัติได้', selfOnlyAdminLong: 'คุณเป็นผู้ขอเปลี่ยนแปลงนี้เอง คุณอนุมัติได้เพราะคุณเป็นผู้ดูแลระบบคนเดียวและไม่มีผู้อื่นที่ระบุให้อนุมัติ การอนุมัตินี้จะถูกบันทึกว่าเป็นการอนุมัติคำขอของตนเอง ระบุผู้อนุมัติของหน่วยงานนี้ในการตั้งค่า เพื่อให้ผู้อื่นอนุมัติในครั้งต่อไป',
   ck_title: 'ตรวจไฟล์ Word', ck_running: 'กำลังตรวจไฟล์ Word…', ck_ok: 'ไม่พบปัญหาในไฟล์ Word', ck_warn: 'ควรแก้ก่อนส่ง:', ck_info: 'สิ่งที่พบเพิ่มเติม:',
   ck_failed: 'ตรวจไฟล์ Word ไม่ได้ แต่ยังส่งได้', ck_none: 'ไม่ได้ตรวจ (ไม่มีไฟล์ Word)', ck_sendAnyway: 'ยังส่งได้ ผู้ตรวจและผู้อนุมัติจะเห็นรายการนี้',
   ck_typed_format: 'เนื้อหา {n}% กำหนดแบบอักษรหรือขนาดเองแทนการใช้สไตล์ Normal',

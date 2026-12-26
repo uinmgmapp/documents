@@ -198,3 +198,4 @@ label.chk{display:flex;gap:6px;align-items:center;font-size:13px}
 }
 @page numbered{@bottom-right{content:counter(page) " / " counter(pages);font-size:9pt;color:#333}}
 @page cover{margin:16mm}
+.xs.amb{color:var(--amb)}

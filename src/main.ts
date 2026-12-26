@@ -16,7 +16,7 @@ type DType = { code: string; name: string; name_th?: string; cycle: number; cls:
 type Settings = { types: DType[]; format: string; first_ver: string; remind_days: number; class_levels: string[]; fonts?: string[]; company?: string | null; company_th?: string | null; page_styles?: PageStyle[]; logo_path?: string | null };
 type PageStyle = { key: string; name: string; name_th?: string; header: string[]; footer: string[] };
 type Layout = { style?: string | null; cover?: boolean; toc?: boolean; history?: boolean };
-type Me = { admin: boolean; controls: string[]; approves: string[]; to_check: number; to_approve: number; reviews_due: number; to_ack: number; to_send?: number; to_accept?: number };
+type Me = { admin: boolean; controls: string[]; approves: string[]; to_check: number; to_approve: number; reviews_due: number; to_ack: number; to_send?: number; to_accept?: number; my_waiting?: number };
 type Lib = { id: string; no: string; title: string; title_th: string | null; type_code: string; type_name: string; unit_name: string; classification: string;
   version: string; effective_on: string; next_review: string | null; status: string; read_ack: boolean; acked: boolean; pdf_path: string | null };
 type Doc = { id: string; no: string; title: string; title_th: string | null; type_code: string; type_name: string; unit_id: string; unit_name: string; classification: string;
@@ -27,7 +27,7 @@ type Doc = { id: string; no: string; title: string; title_th: string | null; typ
 type Change = { id: string; kind: string; version: string | null; note: string | null; status: string; pdf_path: string | null; source_path: string | null; source_name: string | null;
   requested_by: string | null; requested_at: string; checked_by: string | null; checked_at: string | null; check_note: string | null;
   decided_by: string | null; decided_at: string | null; decision_note: string | null; check_result?: CheckResult | null };
-type QItem = Change & { doc_id: string; no: string; title: string; unit_name: string; step: 'check' | 'approve'; current_version: string | null };
+type QItem = Change & { doc_id: string; no: string; title: string; unit_name: string; step: 'check' | 'approve'; current_version: string | null; mine?: boolean; can_decide?: boolean; waiting_for?: string | null };
 type Unit = { id: string; code: string; name: string; parent_id: string | null; active: boolean; doc_code: string | null };
 type Person = { id: string; full_name: string; unit_id: string | null };
 type FType = 'heading' | 'info' | 'text' | 'long' | 'number' | 'date' | 'choice' | 'checks' | 'yesno' | 'rating' | 'table' | 'photo' | 'file' | 'signature' | 'auto';
@@ -41,7 +41,7 @@ type Req = { id: string; title: string; title_th: string | null; owner_unit: str
   ends_on: string | null; units: string[]; submitters: string[]; instructions: string | null; active: boolean; sets: boolean; my_units: string[]; periods: Period[]; subs: SubRow[] };
 type Role = { unit_id: string; employee_id: string; role: 'controller' | 'approver' | 'delegate'; name: string };
 
-const TABS = ['dashboard', 'work', 'library', 'register', 'templates', 'reports', 'settings'] as const;
+const TABS = ['dashboard', 'work', 'approvals', 'library', 'register', 'templates', 'reports', 'settings'] as const;
 type Tab = typeof TABS[number];
 const SIDE: readonly string[] = ['dashboard', 'work'];
 const root = document.getElementById('app')!;
@@ -72,7 +72,7 @@ const reviewLate = (x: { next_review: string | null; status: string }) => x.stat
 const canCreate = () => dm.admin || dm.controls.length > 0;
 const canSetReq = () => dm.admin || dm.controls.length > 0 || dm.approves.length > 0;
 const goTab = (k: Tab) => { if (!leaveBuilder()) return; builder = null; tab = k; openDoc = null; history.replaceState(null, '', '#' + k); render(); };
-const tabsFor = () => TABS.filter((k) => !SIDE.includes(k) && (k !== 'settings' || dm.admin) && (k !== 'register' || dm.admin || reg.length > 0 || canCreate())
+const tabsFor = () => TABS.filter((k) => !SIDE.includes(k) && (k !== 'settings' || dm.admin) && (k !== 'approvals' || queue.length > 0 || dm.admin || dm.approves.length > 0 || dm.controls.length > 0) && (k !== 'register' || dm.admin || reg.length > 0 || canCreate())
   && (k !== 'templates' || tpls.length > 0 || forms.length > 0 || canCreate()) && (k !== 'reports' || reqs.length > 0 || canSetReq()));
 
 async function rpc<T = unknown>(fn: string, args: Record<string, unknown>): Promise<T> {
@@ -125,9 +125,9 @@ function render() {
     root, active: tab === 'dashboard' ? 'dash' : tab === 'work' ? 'work' : 'dc', brand: tx('title'),
     groups: navGroups(me, '../', { dash: { href: undefined, onclick: () => goTab('dashboard') }, work: { href: undefined, onclick: () => goTab('work'), count: waiting || undefined } }),
     title: openDoc ? `${openDoc.no} · ${title(openDoc)}` : tx(tab), crumb: tx('title'), user: me.employee?.email ?? '', acts, onLang: render, tab: openDoc ? 'register' : tab,
-    tabs: tabsFor().map((k) => ({ key: k, label: tx(k), onclick: () => goTab(k) })),
+    tabs: tabsFor().map((k) => ({ key: k, label: tx(k), onclick: () => goTab(k), count: k === 'approvals' ? (dm.to_check + dm.to_approve) || undefined : undefined })),
   });
-  mount(view, openDoc ? docView(openDoc) : tab === 'dashboard' ? dashboardView() : tab === 'work' ? workView() : tab === 'register' ? registerView()
+  mount(view, openDoc ? docView(openDoc) : tab === 'dashboard' ? dashboardView() : tab === 'work' ? workView() : tab === 'approvals' ? approvalsView() : tab === 'register' ? registerView()
     : tab === 'settings' ? settingsView() : tab === 'templates' ? templatesView() : tab === 'reports' ? reportsView() : libraryView());
 }
 
@@ -138,7 +138,7 @@ function dashboardView(): Node[] {
     h('div', { class: 'kpis' },
       kpi(lib.length, tx('inLibrary'), '', () => goTab('library')),
       kpi(dm.to_ack, tx('toAck'), dm.to_ack ? 'amb' : '', () => goTab('work')),
-      kpi(dm.to_check + dm.to_approve, `${tx('toCheck')} / ${tx('toApprove')}`, dm.to_check + dm.to_approve ? 'amb' : '', () => goTab('work')),
+      kpi(dm.to_check + dm.to_approve, `${tx('toCheck')} / ${tx('toApprove')}`, dm.to_check + dm.to_approve ? 'amb' : '', () => goTab('approvals')),
       kpi(dm.reviews_due, tx('reviewsDue'), late.length ? 'red' : dm.reviews_due ? 'amb' : '', () => goTab('work'))),
     reg.length ? card(tx('register'), h('div', { class: 'tw' }, h('table', { class: 't' },
       h('thead', null, h('tr', null, h('th', null, tx('status')), h('th', null, ''))),
@@ -158,14 +158,7 @@ function workView(): Node[] {
     nAccept ? h('li', { class: 'r', onclick: () => goTab('reports') }, h('div', { class: 'grow' }, ty('toAccept')), h('span', { class: 'pill amb' }, String(nAccept))) : null)) : null;
   if (!queue.length && !acks.length && !reviews.length && !repCard) return [h('div', { class: 'empty' }, tx('myWorkEmpty'))];
   return [
-    queue.length ? card(`${tx('toCheck')} / ${tx('toApprove')} (${queue.length})`, h('ul', { class: 'list' }, queue.map((q) => h('li', null,
-      h('div', { class: 'grow' }, h('div', null, h('b', null, q.no), ' · ', q.title), h('div', { class: 'xs mut' },
-        `${tx(('k_' + q.kind) as TKey)}${q.version ? ' v' + q.version : ''} · ${q.unit_name} · ${tx('requestedBy')} ${q.requested_by ?? ''} · ${fmtDateTime(q.requested_at, lang)}`),
-        q.note ? h('div', { class: 'sm pre' }, q.note) : null, q.check_result ? checkLine(q.check_result) : null, q.check_note ? h('div', { class: 'xs mut' }, `${tx('checker')}: ${q.checked_by ?? ''} · ${q.check_note}`) : null),
-      h('div', { class: 'row' },
-        q.pdf_path ? h('button', { class: 'btn sm', onclick: () => openFile(q.pdf_path) }, tx('openPdf')) : null,
-        q.source_path ? h('button', { class: 'btn sm', onclick: () => openFile(q.source_path) }, tx('source')) : null,
-        h('button', { class: 'btn sm p', onclick: () => decide(q) }, q.step === 'check' ? tx('check') : tx('approve'))))))) : null,
+    ...approvalCards(),
     acks.length ? card(`${tx('toAck')} (${acks.length})`, h('ul', { class: 'list' }, acks.map((x) => h('li', null,
       h('div', { class: 'grow' }, h('div', null, h('b', null, x.no), ' · ', title(x)), h('div', { class: 'xs mut' }, `v${x.version} · ${x.unit_name}`)),
       h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => openFile(x.pdf_path) }, tx('openPdf')),
@@ -175,6 +168,28 @@ function workView(): Node[] {
       reviewLate(x) ? h('span', { class: 'pill red' }, tx('overdue')) : null)))) : null,
     repCard,
   ].filter(Boolean) as Node[];
+}
+
+/** Requests I can check or approve now, and my own requests still waiting (with who they wait for). */
+function approvalCards(): Node[] {
+  const act = queue.filter((q) => q.can_decide !== false), wait = queue.filter((q) => q.can_decide === false);
+  const line = (q: QItem) => h('div', { class: 'grow' }, h('div', null, h('b', null, q.no), ' · ', q.title), h('div', { class: 'xs mut' },
+    `${tx(('k_' + q.kind) as TKey)}${q.version ? ' v' + q.version : ''} · ${q.unit_name} · ${tx('requestedBy')} ${q.requested_by ?? ''} · ${fmtDateTime(q.requested_at, lang)}`),
+    q.note ? h('div', { class: 'sm pre' }, q.note) : null, q.check_result ? checkLine(q.check_result) : null, q.check_note ? h('div', { class: 'xs mut' }, `${tx('checker')}: ${q.checked_by ?? ''} · ${q.check_note}`) : null,
+    q.mine && q.can_decide ? h('div', { class: 'xs amb' }, ty('selfOnlyAdmin')) : null);
+  const files = (q: QItem) => [q.pdf_path ? h('button', { class: 'btn sm', onclick: () => openFile(q.pdf_path) }, tx('openPdf')) : null,
+    q.source_path ? h('button', { class: 'btn sm', onclick: () => openFile(q.source_path) }, tx('source')) : null];
+  return [
+    act.length ? card(`${tx('toCheck')} / ${tx('toApprove')} (${act.length})`, h('ul', { class: 'list' }, act.map((q) => h('li', null, line(q),
+      h('div', { class: 'row' }, ...files(q), h('button', { class: 'btn sm p', onclick: () => decide(q) }, q.step === 'check' ? tx('check') : tx('approve'))))))) : null,
+    wait.length ? card(`${ty('myWaiting')} (${wait.length})`, h('ul', { class: 'list' }, wait.map((q) => h('li', null, line(q),
+      h('div', { class: 'row' }, h('span', { class: 'pill amb' }, `${q.step === 'check' ? ty('waitCheck') : ty('waitApprove')}: ${q.waiting_for ?? '—'}`), ...files(q)))))) : null,
+  ].filter(Boolean) as Node[];
+}
+
+function approvalsView(): Node[] {
+  const cards = approvalCards();
+  return cards.length ? [...cards, h('div', { class: 'mut sm' }, ty('approvalsHelp'))] : [h('div', { class: 'empty' }, ty('approvalsNone')), h('div', { class: 'mut sm' }, ty('approvalsHelp'))];
 }
 
 function decide(q: QItem) {
@@ -188,6 +203,7 @@ function decide(q: QItem) {
   const { close } = sheet(`${q.step === 'check' ? tx('check') : tx('approve')} · ${q.no}`, [
     h('div', { class: 'sm' }, `${tx(('kd_' + q.kind) as TKey)}${q.version ? ' · v' + q.version : ''}${q.current_version && q.kind === 'change' ? ` (${tx('current')} v${q.current_version})` : ''}`),
     q.note ? h('div', { class: 'banner info pre' }, q.note) : h('div'),
+    q.mine ? h('div', { class: 'banner warn' }, ty('selfOnlyAdminLong')) : h('div'),
     q.check_result ? checkView(q.check_result) : h('div'),
     field(tx('decisionNote'), note, { full: true }),
   ], [h('button', { type: 'button', class: 'btn p', onclick: () => go(true) }, q.step === 'check' ? tx('check') : tx('approve')),
