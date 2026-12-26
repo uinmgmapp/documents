@@ -84,10 +84,13 @@ async function mfa() { return ensureMfa(root, render); }
 
 async function openFile(path: string | null) {
   if (!path) return;
-  const w = window.open('', '_blank', 'noopener');
+  // open the tab now, while the click still counts, then send it to the file; the app tab stays where it is
+  // ('noopener' would make window.open return nothing, and the file would load in this tab instead)
+  const w = window.open('', '_blank');
+  if (w) w.opener = null;
   const { data, error } = await sb.storage.from('dc-files').createSignedUrl(path, 300);
   if (error || !data) { w?.close(); toast(errText(error), 'err'); return; }
-  if (w) w.location.href = data.signedUrl; else location.href = data.signedUrl;
+  if (w) w.location.href = data.signedUrl; else if (!window.open(data.signedUrl, '_blank')) location.href = data.signedUrl;
 }
 
 async function start() {
