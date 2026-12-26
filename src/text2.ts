@@ -2,10 +2,12 @@
 import { lang } from './shared/i18n';
 
 const en = {
+  wt_draft: 'Draft', wt_review: 'Review', myDrafts: 'Drafts you are writing', wt_draftNone: 'No drafts or forms being designed.', wt_reviewNone: 'No reviews due, reports or requests waiting.',
+  wt_checkNone: 'Nothing waits for you to check.', wt_approveNone: 'Nothing waits for you to approve.',
   inProgress: 'Documents in progress', draftNext: 'Draft: finish it and send it for approval', sentForApproval: 'Sent for approval', formsDesigning: 'Forms you are designing',
   toDecideNote: 'waiting for you to check or approve.', readInSelf: 'Reading and confirming is done in Self > Documents', readInSelfBtn: 'Read in Self',
   myWaiting: 'Your requests waiting', waitCheck: 'Waiting for check by', waitApprove: 'Waiting for approval by', approvalsNone: 'Nothing waits for you to check or approve.',
-  approvalsHelp: 'A request goes to the document\'s checker first (skipped when the checker is the person asking), then to its approver: the approver named on the document, or the approvers and delegates of its unit (Settings > Unit codes and roles). When nobody else is named, an Admin approves. Nobody approves their own request, except the only Admin when nobody else can.',
+  approvalsHelp: 'A request goes to the document\'s checker first (skipped when the checker is the person asking), then to its approver: the approver named on the document, or the approvers and delegates of its unit (Settings > Controllers and approvers). When nobody else is named, an Admin approves. Nobody approves their own request, except the only Admin when nobody else can.',
   selfOnlyAdmin: 'You asked for this. You can approve it as the only Admin, because nobody else can.', selfOnlyAdminLong: 'You asked for this change yourself. You can approve it only because you are the only Admin and nobody else is named to approve it. Your approval is marked as your own in the record. Name an approver for this unit in Settings so someone else approves next time.',
   ck_title: 'Word check', ck_running: 'Checking the Word file…', ck_ok: 'No problems found in the Word file.', ck_warn: 'Worth fixing before you send:', ck_info: 'Also noticed:',
   ck_failed: 'The Word file could not be checked. You can still send it.', ck_none: 'Not checked (no Word file).', ck_sendAnyway: 'You can still send it. The checker and approver see this list.',
@@ -54,14 +56,16 @@ const en = {
   c_title: 'Title', c_type: 'Type', c_class: 'Classification', c_owner: 'Owner', c_first: 'Original issue date', c_prev: 'Previous review date', c_eff: 'Current review date',
   c_next: 'Next review date', c_no: 'Document number', c_ver: 'Version', nameNPos: 'Name and position', signature: 'Signature',
   r_author: 'Prepared by', r_reviewer: 'Reviewed by', r_approver: 'Approved by', pageAuto: 'Page number',
-  st_types: 'Document types', st_units: 'Unit codes and roles', st_pages: 'Page styles',
+  st_types: 'Document types', st_units: 'Unit document codes', st_pages: 'Page styles',
   formVer: 'form version', allPeriods: 'Last periods', ownAccept: 'Someone else in the asking unit accepts reports you sent.',
 };
 const th: Record<keyof typeof en, string> = {
+  wt_draft: 'ฉบับร่าง', wt_review: 'ทบทวน', myDrafts: 'ฉบับร่างที่คุณกำลังเขียน', wt_draftNone: 'ไม่มีฉบับร่างหรือแบบฟอร์มที่กำลังออกแบบ', wt_reviewNone: 'ไม่มีเอกสารถึงกำหนดทบทวน รายงาน หรือคำขอที่รออยู่',
+  wt_checkNone: 'ไม่มีรายการรอคุณตรวจสอบ', wt_approveNone: 'ไม่มีรายการรอคุณอนุมัติ',
   inProgress: 'เอกสารที่กำลังดำเนินการ', draftNext: 'ฉบับร่าง: ทำให้เสร็จแล้วส่งขออนุมัติ', sentForApproval: 'ส่งขออนุมัติแล้ว', formsDesigning: 'แบบฟอร์มที่คุณกำลังออกแบบ',
   toDecideNote: 'รายการรอคุณตรวจสอบหรืออนุมัติ', readInSelf: 'การอ่านและยืนยันทำได้ที่ ตัวฉัน > เอกสาร', readInSelfBtn: 'อ่านในตัวฉัน',
   myWaiting: 'คำขอของคุณที่รออยู่', waitCheck: 'รอการตรวจสอบโดย', waitApprove: 'รอการอนุมัติโดย', approvalsNone: 'ไม่มีรายการรอคุณตรวจสอบหรืออนุมัติ',
-  approvalsHelp: 'คำขอจะไปที่ผู้ตรวจสอบของเอกสารก่อน (ข้ามไปเมื่อผู้ตรวจสอบเป็นผู้ขอเอง) แล้วไปที่ผู้อนุมัติ: ผู้อนุมัติที่ระบุในเอกสาร หรือผู้อนุมัติและผู้รับมอบหมายของหน่วยงาน (การตั้งค่า > รหัสหน่วยงานและบทบาท) ถ้าไม่มีผู้อื่นที่ระบุไว้ ผู้ดูแลระบบเป็นผู้อนุมัติ ไม่มีใครอนุมัติคำขอของตนเอง ยกเว้นผู้ดูแลระบบคนเดียวเมื่อไม่มีผู้อื่นอนุมัติได้',
+  approvalsHelp: 'คำขอจะไปที่ผู้ตรวจสอบของเอกสารก่อน (ข้ามไปเมื่อผู้ตรวจสอบเป็นผู้ขอเอง) แล้วไปที่ผู้อนุมัติ: ผู้อนุมัติที่ระบุในเอกสาร หรือผู้อนุมัติและผู้รับมอบหมายของหน่วยงาน (การตั้งค่า > ผู้ควบคุมและผู้อนุมัติ) ถ้าไม่มีผู้อื่นที่ระบุไว้ ผู้ดูแลระบบเป็นผู้อนุมัติ ไม่มีใครอนุมัติคำขอของตนเอง ยกเว้นผู้ดูแลระบบคนเดียวเมื่อไม่มีผู้อื่นอนุมัติได้',
   selfOnlyAdmin: 'คุณเป็นผู้ขอ คุณอนุมัติได้ในฐานะผู้ดูแลระบบคนเดียว เพราะไม่มีผู้อื่นอนุมัติได้', selfOnlyAdminLong: 'คุณเป็นผู้ขอเปลี่ยนแปลงนี้เอง คุณอนุมัติได้เพราะคุณเป็นผู้ดูแลระบบคนเดียวและไม่มีผู้อื่นที่ระบุให้อนุมัติ การอนุมัตินี้จะถูกบันทึกว่าเป็นการอนุมัติคำขอของตนเอง ระบุผู้อนุมัติของหน่วยงานนี้ในการตั้งค่า เพื่อให้ผู้อื่นอนุมัติในครั้งต่อไป',
   ck_title: 'ตรวจไฟล์ Word', ck_running: 'กำลังตรวจไฟล์ Word…', ck_ok: 'ไม่พบปัญหาในไฟล์ Word', ck_warn: 'ควรแก้ก่อนส่ง:', ck_info: 'สิ่งที่พบเพิ่มเติม:',
   ck_failed: 'ตรวจไฟล์ Word ไม่ได้ แต่ยังส่งได้', ck_none: 'ไม่ได้ตรวจ (ไม่มีไฟล์ Word)', ck_sendAnyway: 'ยังส่งได้ ผู้ตรวจและผู้อนุมัติจะเห็นรายการนี้',
@@ -110,7 +114,7 @@ const th: Record<keyof typeof en, string> = {
   c_title: 'ชื่อเอกสาร', c_type: 'ประเภทเอกสาร', c_class: 'ระดับเอกสาร', c_owner: 'เจ้าของเอกสาร', c_first: 'จัดทำครั้งแรก', c_prev: 'ทบทวนครั้งก่อน', c_eff: 'ทบทวนครั้งปัจจุบัน',
   c_next: 'ทบทวนครั้งต่อไป', c_no: 'เลขที่เอกสาร', c_ver: 'เวอร์ชัน', nameNPos: 'ชื่อ-ตำแหน่ง', signature: 'ลงชื่อ',
   r_author: 'ผู้จัดทำ', r_reviewer: 'ผู้ทบทวน', r_approver: 'ผู้อนุมัติ', pageAuto: 'เลขหน้า',
-  st_types: 'ประเภทเอกสาร', st_units: 'รหัสหน่วยงานและผู้รับผิดชอบ', st_pages: 'รูปแบบหน้า',
+  st_types: 'ประเภทเอกสาร', st_units: 'รหัสเอกสารของหน่วยงาน', st_pages: 'รูปแบบหน้า',
   formVer: 'แบบฟอร์มเวอร์ชัน', allPeriods: 'รอบล่าสุด', ownAccept: 'รายงานที่คุณส่งเองต้องให้คนอื่นในหน่วยงานที่ขอเป็นผู้รับ',
 };
 export type T2 = keyof typeof en;

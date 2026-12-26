@@ -41,7 +41,7 @@ type Req = { id: string; title: string; title_th: string | null; owner_unit: str
   ends_on: string | null; units: string[]; submitters: string[]; instructions: string | null; active: boolean; sets: boolean; my_units: string[]; periods: Period[]; subs: SubRow[] };
 type Role = { unit_id: string; employee_id: string; role: 'controller' | 'approver' | 'delegate'; name: string };
 
-const TABS = ['dashboard', 'work', 'approvals', 'library', 'register', 'templates', 'reports', 'settings'] as const;
+const TABS = ['dashboard', 'work', 'library', 'register', 'templates', 'reports', 'settings'] as const;
 type Tab = typeof TABS[number];
 const SIDE: readonly string[] = ['dashboard', 'work'];
 const root = document.getElementById('app')!;
@@ -52,7 +52,10 @@ let logoUrl = '';
 let tpls: Tpl[] = [], forms: Form[] = [], reqs: Req[] = [];
 let lib: Lib[] = [], reg: Doc[] = [], queue: QItem[] = [], units: Unit[] = [], people: Person[] = [], roles: Role[] = [];
 /** The page in the address: Self/Team in the menu opens the overview, shown as #team (old #dashboard links still work). */
-const hashKey = () => { const k = location.hash.slice(1); return k === 'team' ? 'dashboard' : k; };
+const hashKey = () => { const k = location.hash.slice(1); return k === 'team' ? 'dashboard' : k === 'approvals' ? 'work' : k; };
+// My work's own tabs; old #approvals links open Approve
+type WTab = 'draft' | 'review' | 'check' | 'approve';
+let wTab: WTab | null = location.hash === '#approvals' ? 'approve' : null;
 let tab: Tab = (TABS as readonly string[]).includes(hashKey()) ? hashKey() as Tab : 'library';
 let openDoc: Doc | null = null;
 let fq = '', fType = '', fUnit = '', fStatus = '';
@@ -72,7 +75,7 @@ const reviewLate = (x: { next_review: string | null; status: string }) => x.stat
 const canCreate = () => dm.admin || dm.controls.length > 0;
 const canSetReq = () => dm.admin || dm.controls.length > 0 || dm.approves.length > 0;
 const goTab = (k: Tab) => { if (!leaveBuilder()) return; builder = null; tab = k; openDoc = null; history.replaceState(null, '', '#' + k); render(); };
-const tabsFor = () => TABS.filter((k) => !SIDE.includes(k) && (k !== 'settings' || dm.admin) && (k !== 'approvals' || queue.length > 0 || dm.admin || dm.approves.length > 0 || dm.controls.length > 0) && (k !== 'register' || dm.admin || reg.length > 0 || canCreate())
+const tabsFor = () => TABS.filter((k) => !SIDE.includes(k) && (k !== 'settings' || dm.admin) && (k !== 'register' || dm.admin || reg.length > 0 || canCreate())
   && (k !== 'templates' || tpls.length > 0 || forms.length > 0 || canCreate()) && (k !== 'reports' || reqs.length > 0 || canSetReq()));
 
 async function rpc<T = unknown>(fn: string, args: Record<string, unknown>): Promise<T> {
@@ -119,7 +122,7 @@ async function loadAll() {
 async function refresh() { await loadAll(); render(); }
 
 function render() {
-  const waiting = myDrafts().length + myForms().length + myReviews().length + (dm.to_send ?? 0) + (dm.to_accept ?? 0);
+  const waiting = myDrafts().filter((x) => !x.open_change).length + myForms().length + myReviews().length + (dm.to_send ?? 0) + (dm.to_accept ?? 0) + dm.to_check + dm.to_approve;
   const acts: Node[] = [];
   if (tab === 'register' && !openDoc && canCreate()) acts.push(h('button', { class: 'btn p', onclick: () => editDoc() }, '+ ' + tx('newDoc')));
   if (tab === 'templates' && canCreate() && !builder) acts.push(h('button', { class: 'btn', onclick: () => newForm() }, '+ ' + ty('newForm')));
@@ -128,9 +131,9 @@ function render() {
     root, active: tab === 'dashboard' ? 'dash' : tab === 'work' ? 'work' : 'dc', brand: tx('title'),
     groups: navGroups(me, '../', { dash: { href: undefined, onclick: () => goTab('dashboard') }, work: { href: undefined, onclick: () => goTab('work'), count: waiting || undefined } }),
     title: openDoc ? `${openDoc.no} · ${title(openDoc)}` : tx(tab), crumb: tx('title'), user: me.employee?.email ?? '', acts, onLang: render, tab: openDoc ? 'register' : tab,
-    tabs: tabsFor().map((k) => ({ key: k, label: tx(k), onclick: () => goTab(k), count: k === 'approvals' ? (dm.to_check + dm.to_approve) || undefined : k === 'work' ? waiting || undefined : undefined })),
+    tabs: tabsFor().map((k) => ({ key: k, label: tx(k), onclick: () => goTab(k), })),
   });
-  mount(view, openDoc ? docView(openDoc) : tab === 'dashboard' ? dashboardView() : tab === 'work' ? workView() : tab === 'approvals' ? approvalsView() : tab === 'register' ? registerView()
+  mount(view, openDoc ? docView(openDoc) : tab === 'dashboard' ? dashboardView() : tab === 'work' ? workView() : tab === 'register' ? registerView()
     : tab === 'settings' ? settingsView() : tab === 'templates' ? templatesView() : tab === 'reports' ? reportsView() : libraryView());
 }
 
@@ -141,7 +144,7 @@ function dashboardView(): Node[] {
     h('div', { class: 'kpis' },
       kpi(lib.length, tx('inLibrary'), '', () => goTab('library')),
       kpi(dm.to_ack, tx('toAck'), dm.to_ack ? 'amb' : '', () => { location.href = '../employee/#docs'; }),
-      kpi(dm.to_check + dm.to_approve, `${tx('toCheck')} / ${tx('toApprove')}`, dm.to_check + dm.to_approve ? 'amb' : '', () => goTab('approvals')),
+      kpi(dm.to_check + dm.to_approve, `${tx('toCheck')} / ${tx('toApprove')}`, dm.to_check + dm.to_approve ? 'amb' : '', () => { wTab = dm.to_approve ? 'approve' : 'check'; goTab('work'); }),
       kpi(dm.reviews_due, tx('reviewsDue'), late.length ? 'red' : dm.reviews_due ? 'amb' : '', () => goTab('work'))),
     reg.length ? card(tx('register'), h('div', { class: 'tw' }, h('table', { class: 't' },
       h('thead', null, h('tr', null, h('th', null, tx('status')), h('th', null, ''))),
@@ -157,38 +160,49 @@ const myForms = () => forms.filter((f) => f.manages && !!f.draft_fields);
 const myReviews = () => reg.filter((x) => x.manages && x.status === 'Effective' && !x.open_change && x.next_review
   && x.next_review <= new Date(Date.now() + 7 * 3600e3 + set.remind_days * 864e5).toISOString().slice(0, 10));
 function workView(): Node[] {
-  const drafts = myDrafts(), fdrafts = myForms(), reviews = myReviews();
+  const drafts = myDrafts().filter((x) => !x.open_change), changes = myDrafts().filter((x) => x.open_change), fdrafts = myForms(), reviews = myReviews();
   const nSend = dm.to_send ?? 0, nAccept = dm.to_accept ?? 0;
-  const repCard = nSend || nAccept ? card(ty('reports'), h('ul', { class: 'list' },
-    nSend ? h('li', { class: 'r', onclick: () => goTab('reports') }, h('div', { class: 'grow' }, ty('reportsToSend')), h('span', { class: 'pill amb' }, String(nSend))) : null,
-    nAccept ? h('li', { class: 'r', onclick: () => goTab('reports') }, h('div', { class: 'grow' }, ty('toAccept')), h('span', { class: 'pill amb' }, String(nAccept))) : null)) : null;
-  const waitOf = (x: Doc) => queue.find((q) => q.doc_id === x.id);
-  const out = [
-    drafts.length ? card(`${ty('inProgress')} (${drafts.length})`, h('ul', { class: 'list' }, drafts.map((x) => {
-      const q = waitOf(x);
-      return h('li', { class: 'r', onclick: () => { openDoc = x; tab = 'register'; render(); window.scrollTo(0, 0); } },
-        h('div', { class: 'grow' }, h('div', null, h('b', null, x.no), ' · ', title(x)),
-          h('div', { class: 'xs mut' }, x.open_change ? `${tx(('k_' + x.open_change.kind) as TKey)} · ${q?.waiting_for ? `${q.step === 'check' ? ty('waitCheck') : ty('waitApprove')}: ${q.waiting_for}` : ty('sentForApproval')}` : ty('draftNext'))),
-        stPill(x.status));
-    })), { flush: true }) : null,
-    fdrafts.length ? card(`${ty('formsDesigning')} (${fdrafts.length})`, h('ul', { class: 'list' }, fdrafts.map((f) => h('li', { class: 'r', onclick: () => openBuilder(f.doc_id) },
-      h('div', { class: 'grow' }, h('div', null, h('b', null, f.no), ' · ', title(f)), h('div', { class: 'xs mut' }, `${ty('draftWaiting')} · ${f.unit_name}`)),
-      h('span', { class: 'btn sm' }, ty('design'))))), { flush: true }) : null,
-    reviews.length ? card(`${tx('reviewsDue')} (${reviews.length})`, h('ul', { class: 'list' }, reviews.map((x) => h('li', { class: 'r', onclick: () => { openDoc = x; tab = 'register'; render(); } },
-      h('div', { class: 'grow' }, h('div', null, h('b', null, x.no), ' · ', title(x)), h('div', { class: 'xs mut' }, `${tx('nextReview')} ${d(x.next_review)}`)),
-      reviewLate(x) ? h('span', { class: 'pill red' }, tx('overdue')) : null))), { flush: true }) : null,
-    repCard,
-  ].filter(Boolean) as Node[];
-  const toDecide = dm.to_check + dm.to_approve;
-  return [
-    toDecide ? h('div', { class: 'banner info row' }, h('span', { class: 'grow' }, `${toDecide} ${ty('toDecideNote')}`), h('button', { class: 'btn sm', onclick: () => goTab('approvals') }, tx('approvals'))) : h('div'),
-    ...(out.length ? out : [h('div', { class: 'empty' }, tx('myWorkEmpty'))]),
-  ];
+  const toCheck = queue.filter((q) => q.can_decide !== false && q.step === 'check'), toApprove = queue.filter((q) => q.can_decide !== false && q.step === 'approve');
+  const counts: Record<WTab, number> = { draft: drafts.length + fdrafts.length, review: reviews.length + changes.length + nSend + nAccept, check: toCheck.length, approve: toApprove.length };
+  if (!wTab) wTab = counts.approve ? 'approve' : counts.check ? 'check' : counts.review ? 'review' : 'draft';
+  const strip = h('div', { class: 'ptabs' }, ([['draft', ty('wt_draft')], ['review', ty('wt_review')], ['check', tx('toCheck')], ['approve', tx('toApprove')]] as [WTab, string][])
+    .map(([k, l]) => h('button', { class: wTab === k ? 'on' : '', onclick: () => { wTab = k; render(); } }, l, counts[k] ? h('span', { class: 'cnt' }, String(counts[k])) : null)));
+  const openD = (x: Doc) => () => { openDoc = x; tab = 'register'; render(); window.scrollTo(0, 0); };
+  const empty = (k: T2) => h('div', { class: 'empty' }, ty(k));
+  let body: (Node | null)[] = [];
+  if (wTab === 'draft') {
+    body = [
+      drafts.length ? card(`${ty('myDrafts')} (${drafts.length})`, h('ul', { class: 'list' }, drafts.map((x) => h('li', { class: 'r', onclick: openD(x) },
+        h('div', { class: 'grow' }, h('div', null, h('b', null, x.no), ' · ', title(x)), h('div', { class: 'xs mut' }, ty('draftNext'))), stPill(x.status)))), { flush: true }) : null,
+      fdrafts.length ? card(`${ty('formsDesigning')} (${fdrafts.length})`, h('ul', { class: 'list' }, fdrafts.map((f) => h('li', { class: 'r', onclick: () => openBuilder(f.doc_id) },
+        h('div', { class: 'grow' }, h('div', null, h('b', null, f.no), ' · ', title(f)), h('div', { class: 'xs mut' }, `${ty('draftWaiting')} · ${f.unit_name}`)),
+        h('span', { class: 'btn sm' }, ty('design'))))), { flush: true }) : null,
+    ];
+    if (!drafts.length && !fdrafts.length) body = [empty('wt_draftNone')];
+  } else if (wTab === 'review') {
+    const waitOf = (x: Doc) => queue.find((q) => q.doc_id === x.id);
+    body = [
+      changes.length ? card(`${ty('myWaiting')} (${changes.length})`, h('ul', { class: 'list' }, changes.map((x) => { const q = waitOf(x);
+        return h('li', { class: 'r', onclick: openD(x) }, h('div', { class: 'grow' }, h('div', null, h('b', null, x.no), ' · ', title(x)),
+          h('div', { class: 'xs mut' }, `${tx(('k_' + x.open_change!.kind) as TKey)} · ${q?.waiting_for ? `${q.step === 'check' ? ty('waitCheck') : ty('waitApprove')}: ${q.waiting_for}` : ty('sentForApproval')}`)), stPill(x.status)); })), { flush: true }) : null,
+      reviews.length ? card(`${tx('reviewsDue')} (${reviews.length})`, h('ul', { class: 'list' }, reviews.map((x) => h('li', { class: 'r', onclick: openD(x) },
+        h('div', { class: 'grow' }, h('div', null, h('b', null, x.no), ' · ', title(x)), h('div', { class: 'xs mut' }, `${tx('nextReview')} ${d(x.next_review)}`)),
+        reviewLate(x) ? h('span', { class: 'pill red' }, tx('overdue')) : null))), { flush: true }) : null,
+      nSend || nAccept ? card(ty('reports'), h('ul', { class: 'list' },
+        nSend ? h('li', { class: 'r', onclick: () => goTab('reports') }, h('div', { class: 'grow' }, ty('reportsToSend')), h('span', { class: 'pill amb' }, String(nSend))) : null,
+        nAccept ? h('li', { class: 'r', onclick: () => goTab('reports') }, h('div', { class: 'grow' }, ty('toAccept')), h('span', { class: 'pill amb' }, String(nAccept))) : null), { flush: true }) : null,
+    ];
+    if (!changes.length && !reviews.length && !nSend && !nAccept) body = [empty('wt_reviewNone')];
+  } else {
+    const items = wTab === 'check' ? toCheck : toApprove;
+    body = items.length ? approvalCards(items) : [empty(wTab === 'check' ? 'wt_checkNone' : 'wt_approveNone')];
+    if (wTab === 'approve') body.push(h('div', { class: 'mut sm' }, ty('approvalsHelp')));
+  }
+  return [strip, ...(body.filter(Boolean) as Node[])];
 }
 
 /** Requests I can check or approve now. My own requests waiting show in My work, with who they wait for. */
-function approvalCards(): Node[] {
-  const act = queue.filter((q) => q.can_decide !== false);
+function approvalCards(act: QItem[]): Node[] {
   const line = (q: QItem) => h('div', { class: 'grow' }, h('div', null, h('b', null, q.no), ' · ', q.title), h('div', { class: 'xs mut' },
     `${tx(('k_' + q.kind) as TKey)}${q.version ? ' v' + q.version : ''} · ${q.unit_name} · ${tx('requestedBy')} ${q.requested_by ?? ''} · ${fmtDateTime(q.requested_at, lang)}`),
     q.note ? h('div', { class: 'sm pre' }, q.note) : null, q.check_result ? checkLine(q.check_result) : null, q.check_note ? h('div', { class: 'xs mut' }, `${tx('checker')}: ${q.checked_by ?? ''} · ${q.check_note}`) : null,
@@ -199,11 +213,6 @@ function approvalCards(): Node[] {
     act.length ? card(`${tx('toCheck')} / ${tx('toApprove')} (${act.length})`, h('ul', { class: 'list' }, act.map((q) => h('li', null, line(q),
       h('div', { class: 'row' }, ...files(q), h('button', { class: 'btn sm p', onclick: () => decide(q) }, q.step === 'check' ? tx('check') : tx('approve'))))))) : null,
   ].filter(Boolean) as Node[];
-}
-
-function approvalsView(): Node[] {
-  const cards = approvalCards();
-  return cards.length ? [...cards, h('div', { class: 'mut sm' }, ty('approvalsHelp'))] : [h('div', { class: 'empty' }, ty('approvalsNone')), h('div', { class: 'mut sm' }, ty('approvalsHelp'))];
 }
 
 function decide(q: QItem) {
@@ -422,7 +431,7 @@ function request(x: Doc, kind: 'new' | 'change' | 'review' | 'retire') {
 }
 
 // ---------- settings ----------
-type STab = 'types' | 'units' | 'pages';
+type STab = 'types' | 'units' | 'roles' | 'pages';
 let sTab: STab = 'types';
 function settingsView(): Node[] {
   const typeRows = set.types.map((y) => ({ ...y }));
@@ -433,12 +442,13 @@ function settingsView(): Node[] {
         ...roles.filter((x) => x.unit_id === u.id && x.role === r).map((x) => h('span', { class: 'pill' }, x.name, ' ',
           h('button', { type: 'button', class: 'lnk', onclick: () => setRole(u.id, x.employee_id, r, false) }, '✕'))),
         h('button', { type: 'button', class: 'btn sm ghost', onclick: () => pickRole(u, r) }, '+'))))))))], { flush: true });
-  const strip = h('div', { class: 'ptabs' }, ([['types', ty('st_types')], ['units', ty('st_units')], ['pages', ty('st_pages')]] as [STab, string][])
+  const strip = h('div', { class: 'ptabs' }, ([['types', ty('st_types')], ['units', ty('st_units')], ['roles', tx('roles')], ['pages', ty('st_pages')]] as [STab, string][])
     .map(([k, l]) => h('button', { class: sTab === k ? 'on' : '', onclick: () => { sTab = k; render(); } }, l)));
   if (sTab === 'units') return [strip, card(tx('docCodes'), [h('div', { class: 'xs mut' }, tx('docCodesHelp')), h('div', { class: 'tw' }, h('table', { class: 't' },
       h('thead', null, h('tr', null, h('th', null, tx('unit')), h('th', null, tx('docCode')))),
       h('tbody', null, units.filter((u) => u.active).map((u) => h('tr', null, h('td', null, h('span', { class: 'ref' }, u.code), ' ', u.name),
-        h('td', { class: 'mono' }, u.doc_code ?? '—'))))))], { flush: true, acts: [h('button', { class: 'btn sm', onclick: editCodes }, tx('edit'))] }), roleCard];
+        h('td', { class: 'mono' }, u.doc_code ?? '—'))))))], { flush: true, acts: [h('button', { class: 'btn sm', onclick: editCodes }, tx('edit'))] })];
+  if (sTab === 'roles') return [strip, roleCard];
   if (sTab === 'pages') return [strip, pageStylesCard()];
   return [strip,
     card(tx('types'), h('div', { class: 'tw' }, h('table', { class: 't' },
