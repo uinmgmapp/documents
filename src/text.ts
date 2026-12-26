@@ -24,6 +24,7 @@ const en = {
   firstVer: 'First version', remindDays: 'Remind about reviews (days before)', roles: 'Controllers and approvers', rolesHelp: 'Controllers add and change their unit\'s documents. The approver (head of the unit) and the delegate approve them.',
   controller: 'Controllers', approverRole: 'Approver', delegate: 'Delegate', add: 'Add', pick: 'Choose a person', egrcNote: 'eGRC sees every issued document read only, with its review status.',
   noControl: 'You are not a document controller for any unit yet. A Document Center admin names controllers in Settings.',
+  docCodes: 'Unit document codes', docCode: 'Document code', docCodesHelp: 'The code each unit uses in document numbers ({DEPT}), for example MAD in CP-MAD-01. Changing it affects only new documents; issued numbers stay as they are.',
   myWorkEmpty: 'Nothing waits on you.', yes: 'Yes', no2: 'No', pickUnits: 'Units', libraryHelp: 'Documents shared with you. Open the PDF to read the current version.',
 };
 const th: Record<keyof typeof en, string> = {
@@ -50,6 +51,7 @@ const th: Record<keyof typeof en, string> = {
   firstVer: 'ฉบับแรก', remindDays: 'เตือนการทบทวนล่วงหน้า (วัน)', roles: 'ผู้ควบคุมเอกสารและผู้อนุมัติ', rolesHelp: 'ผู้ควบคุมเอกสารเพิ่มและแก้ไขเอกสารของหน่วยงาน ผู้อนุมัติ (หัวหน้าหน่วยงาน) และผู้แทนเป็นผู้อนุมัติ',
   controller: 'ผู้ควบคุมเอกสาร', approverRole: 'ผู้อนุมัติ', delegate: 'ผู้แทน', add: 'เพิ่ม', pick: 'เลือกบุคคล', egrcNote: 'eGRC เห็นเอกสารที่ประกาศใช้ทั้งหมดแบบอ่านอย่างเดียว พร้อมสถานะการทบทวน',
   noControl: 'คุณยังไม่ได้เป็นผู้ควบคุมเอกสารของหน่วยงานใด ผู้ดูแลศูนย์เอกสารกำหนดได้ในการตั้งค่า',
+  docCodes: 'รหัสเอกสารของหน่วยงาน', docCode: 'รหัสเอกสาร', docCodesHelp: 'รหัสที่แต่ละหน่วยงานใช้ในเลขที่เอกสาร ({DEPT}) เช่น MAD ใน CP-MAD-01 การเปลี่ยนรหัสมีผลเฉพาะเอกสารใหม่ เลขที่ที่ประกาศใช้แล้วไม่เปลี่ยน',
   myWorkEmpty: 'ไม่มีงานรอคุณ', yes: 'ใช่', no2: 'ไม่', pickUnits: 'หน่วยงาน', libraryHelp: 'เอกสารที่เผยแพร่ให้คุณ เปิด PDF เพื่ออ่านฉบับปัจจุบัน',
 };
 export type TKey = keyof typeof en;

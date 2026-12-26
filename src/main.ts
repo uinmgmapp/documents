@@ -23,7 +23,7 @@ type Change = { id: string; kind: string; version: string | null; note: string |
   requested_by: string | null; requested_at: string; checked_by: string | null; checked_at: string | null; check_note: string | null;
   decided_by: string | null; decided_at: string | null; decision_note: string | null };
 type QItem = Change & { doc_id: string; no: string; title: string; unit_name: string; step: 'check' | 'approve'; current_version: string | null };
-type Unit = { id: string; code: string; name: string; parent_id: string | null; active: boolean };
+type Unit = { id: string; code: string; name: string; parent_id: string | null; active: boolean; doc_code: string | null };
 type Person = { id: string; full_name: string; unit_id: string | null };
 type Role = { unit_id: string; employee_id: string; role: 'controller' | 'approver' | 'delegate'; name: string };
 
@@ -82,7 +82,7 @@ async function start() {
 async function loadAll() {
   const [m, s, l, r, q, u, p, ro] = await Promise.all([
     sb.rpc('dc_me'), sb.rpc('dc_settings'), sb.rpc('dc_library'), sb.rpc('dc_register'), sb.rpc('dc_queue'),
-    sb.from('units').select('id, code, name, parent_id, active').order('code'), sb.rpc('dc_people'), sb.rpc('dc_roles'),
+    sb.from('units').select('id, code, name, parent_id, active, doc_code').order('code'), sb.rpc('dc_people'), sb.rpc('dc_roles'),
   ]);
   for (const x of [m, s, l, r, q]) if (x.error) throw x.error;
   dm = m.data as Me; set = s.data as Settings; lib = l.data as Lib[]; reg = r.data as Doc[]; queue = q.data as QItem[];
@@ -363,8 +363,26 @@ function settingsView(): Node[] {
         h('td', null, y.cls), h('td', null, y.ack ? tx('yes') : tx('no2')), h('td', null, y.active ? tx('yes') : tx('no2'))))))),
       { flush: true, acts: [h('button', { class: 'btn sm', onclick: editSettings }, tx('edit'))] }),
     card(null, h('div', { class: 'sm' }, `${tx('format')}: ${set.format} · ${tx('firstVer')}: ${set.first_ver} · ${tx('remindDays')}: ${set.remind_days}`)),
+    card(tx('docCodes'), [h('div', { class: 'xs mut' }, tx('docCodesHelp')), h('div', { class: 'tw' }, h('table', { class: 't' },
+      h('thead', null, h('tr', null, h('th', null, tx('unit')), h('th', null, tx('docCode')))),
+      h('tbody', null, units.filter((u) => u.active).map((u) => h('tr', null, h('td', null, h('span', { class: 'ref' }, u.code), ' ', u.name),
+        h('td', { class: 'mono' }, u.doc_code ?? '—'))))))], { flush: true, acts: [h('button', { class: 'btn sm', onclick: editCodes }, tx('edit'))] }),
     roleCard,
   ];
+}
+
+function editCodes() {
+  const rows = units.filter((u) => u.active).map((u) => ({ u, inp: h('input', { value: u.doc_code ?? '', maxlength: 10, size: 8 }) as HTMLInputElement }));
+  const { close } = sheet(tx('docCodes'), [h('div', { class: 'xs mut' }, tx('docCodesHelp')), h('div', { class: 'tw' }, h('table', { class: 't' },
+    h('thead', null, h('tr', null, h('th', null, tx('unit')), h('th', null, tx('docCode')))),
+    h('tbody', null, rows.map(({ u, inp }) => h('tr', null, h('td', null, h('span', { class: 'ref' }, u.code), ' ', u.name), h('td', null, inp))))))],
+    [h('button', { type: 'submit', class: 'btn p' }, tx('save'))], async () => {
+      const changed = rows.filter(({ u, inp }) => inp.value.trim().toUpperCase() !== (u.doc_code ?? '')).map(({ u, inp }) => ({ unit_id: u.id, doc_code: inp.value }));
+      if (!changed.length) { close(); return; }
+      if (!(await mfa())) return;
+      try { await rpc('dc_unit_codes_save', { p: changed }); } catch { return; }
+      close(); toast(tx('saved')); await refresh();
+    });
 }
 
 function pickRole(u: Unit, r: 'controller' | 'approver' | 'delegate') {
