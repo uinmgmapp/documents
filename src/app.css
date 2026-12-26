@@ -177,3 +177,24 @@ label.chk{display:flex;gap:6px;align-items:center;font-size:13px}
 .paper .psig{display:flex;justify-content:flex-end;margin:28px 0 10px}.paper .psig>div{width:45%;text-align:center}
 .paper .psig .line{border-bottom:1px solid #000;height:36px;margin-bottom:4px}.paper .pmut{color:#555;font-size:11px}
 .paper .pterms{margin-top:8px;color:#333}
+.logo-sm{height:32px;width:auto;border:1px solid var(--line);border-radius:4px;padding:2px;background:#fff}
+.pvpage{aspect-ratio:auto;min-height:420px}
+.paper .pframe{width:100%;border-collapse:collapse}
+.paper .pframe>thead>tr>td,.paper .pframe>tfoot>tr>td,.paper .pframe>tbody>tr>td{padding:0;border:0}
+.paper .pco{display:flex;align-items:center;gap:8px}
+.paper .plogo{height:28px;width:auto}.paper .plogo.big{height:56px}
+.paper .pft{display:flex;gap:14px;border-top:1px solid #999;padding-top:4px;margin-top:12px;font-size:10.5px;color:#333}
+.paper .pnum{color:#888}
+.paper .pcover{display:grid;gap:12px;padding-bottom:18px;margin-bottom:18px;border-bottom:2px dashed #ccc}
+.paper .pcohd{display:flex;align-items:center;gap:12px}
+.paper .pcotitle{text-align:center;font-size:17px;font-weight:600;margin:28px 0 18px;display:grid;gap:4px}
+.paper .psign{width:22%;height:34px}
+.paper .ptoc ol{margin:0 0 12px 18px;padding:0}
+@media print{
+  .paper .pcover{border:0;margin:0;padding:0;break-after:page;page:cover}
+  .paper.pg .pframe{page:numbered}
+  .paper .pnum{visibility:hidden}
+  .printdoc .paper .phd{margin-bottom:10px}
+}
+@page numbered{@bottom-right{content:counter(page) " / " counter(pages);font-size:9pt;color:#333}}
+@page cover{margin:16mm}

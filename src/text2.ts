@@ -40,6 +40,15 @@ const en = {
   draftRuleLive: 'Saved changes are a draft. People keep using the live form until {no} is issued in a new version, then the draft goes live. Reports already sent keep the version they were filled on.',
   draftRuleNew: 'Saved changes are a draft. The form goes live when {no} is issued (or issued in a new version).',
   tooBig: 'The file is over 5 MB.', notPhoto: 'Choose a photo.', noUploadInTry: 'Uploads work when a report is sent.', edit: 'Edit',
+  pageStyles: 'Page styles (header and footer)', pageStylesHelp: 'Each fill-in form picks one of these for its printout.', headerItems: 'Header', footerItems: 'Footer',
+  hi_logo: 'Logo', hi_company: 'Company name', hi_title: 'Form title', hi_no: 'Number', hi_version: 'Version', hi_class: 'Classification', hi_page: 'Page number',
+  styleName: 'Style name', styleNameTh: 'Style name (Thai)', addStyle: 'Add style', logo: 'Company logo', noLogo: 'No logo yet.', logoHelp: 'PNG, JPG or WebP, up to 1 MB.',
+  logoBad: 'Choose a PNG, JPG or WebP image up to 1 MB.', removeLogo: 'Remove the logo',
+  pageStyle: 'Header and footer', noStyle: 'None', lay_cover: 'Cover page', lay_toc: 'Table of contents', lay_history: 'Change history',
+  docControl: 'Document control', contents: 'Contents', rev: 'Revision', date: 'Date', revNote: 'Description', noHistory: 'No issued versions yet.',
+  c_title: 'Title', c_type: 'Type', c_class: 'Classification', c_owner: 'Owner', c_first: 'Original issue date', c_prev: 'Previous review date', c_eff: 'Current review date',
+  c_next: 'Next review date', c_no: 'Document number', c_ver: 'Version', nameNPos: 'Name and position', signature: 'Signature',
+  r_author: 'Prepared by', r_reviewer: 'Reviewed by', r_approver: 'Approved by', pageAuto: 'Page number',
   formVer: 'form version', allPeriods: 'Last periods', ownAccept: 'Someone else in the asking unit accepts reports you sent.',
 };
 const th: Record<keyof typeof en, string> = {
@@ -81,6 +90,15 @@ const th: Record<keyof typeof en, string> = {
   draftRuleLive: 'การแก้ไขที่บันทึกเป็นร่าง ผู้ใช้ยังใช้แบบฟอร์มเดิมจนกว่า {no} จะประกาศเวอร์ชันใหม่ แล้วร่างจึงมีผลใช้ รายงานที่ส่งแล้วคงเวอร์ชันที่ใช้กรอก',
   draftRuleNew: 'การแก้ไขที่บันทึกเป็นร่าง แบบฟอร์มจะใช้งานได้เมื่อ {no} ประกาศใช้ (หรือประกาศเวอร์ชันใหม่)',
   tooBig: 'ไฟล์ใหญ่เกิน 5 MB', notPhoto: 'เลือกรูปถ่าย', noUploadInTry: 'แนบไฟล์ได้เมื่อส่งรายงานจริง', edit: 'แก้ไข',
+  pageStyles: 'รูปแบบหน้า (หัวกระดาษและท้ายกระดาษ)', pageStylesHelp: 'แบบฟอร์มกรอกออนไลน์แต่ละแบบเลือกหนึ่งรูปแบบสำหรับการพิมพ์', headerItems: 'หัวกระดาษ', footerItems: 'ท้ายกระดาษ',
+  hi_logo: 'โลโก้', hi_company: 'ชื่อบริษัท', hi_title: 'ชื่อแบบฟอร์ม', hi_no: 'เลขที่', hi_version: 'เวอร์ชัน', hi_class: 'ระดับเอกสาร', hi_page: 'เลขหน้า',
+  styleName: 'ชื่อรูปแบบ', styleNameTh: 'ชื่อรูปแบบ (ไทย)', addStyle: 'เพิ่มรูปแบบ', logo: 'โลโก้บริษัท', noLogo: 'ยังไม่มีโลโก้', logoHelp: 'PNG, JPG หรือ WebP ไม่เกิน 1 MB',
+  logoBad: 'เลือกรูป PNG, JPG หรือ WebP ไม่เกิน 1 MB', removeLogo: 'ลบโลโก้',
+  pageStyle: 'หัวกระดาษและท้ายกระดาษ', noStyle: 'ไม่มี', lay_cover: 'หน้าปก', lay_toc: 'สารบัญ', lay_history: 'ประวัติการแก้ไข',
+  docControl: 'ควบคุมเอกสาร', contents: 'สารบัญ', rev: 'การแก้ไข', date: 'วันที่', revNote: 'รายละเอียด', noHistory: 'ยังไม่มีเวอร์ชันที่ประกาศใช้',
+  c_title: 'ชื่อเอกสาร', c_type: 'ประเภทเอกสาร', c_class: 'ระดับเอกสาร', c_owner: 'เจ้าของเอกสาร', c_first: 'จัดทำครั้งแรก', c_prev: 'ทบทวนครั้งก่อน', c_eff: 'ทบทวนครั้งปัจจุบัน',
+  c_next: 'ทบทวนครั้งต่อไป', c_no: 'เลขที่เอกสาร', c_ver: 'เวอร์ชัน', nameNPos: 'ชื่อ-ตำแหน่ง', signature: 'ลงชื่อ',
+  r_author: 'ผู้จัดทำ', r_reviewer: 'ผู้ทบทวน', r_approver: 'ผู้อนุมัติ', pageAuto: 'เลขหน้า',
   formVer: 'แบบฟอร์มเวอร์ชัน', allPeriods: 'รอบล่าสุด', ownAccept: 'รายงานที่คุณส่งเองต้องให้คนอื่นในหน่วยงานที่ขอเป็นผู้รับ',
 };
 export type T2 = keyof typeof en;

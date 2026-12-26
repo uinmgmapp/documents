@@ -13,7 +13,9 @@ import type { CheckResult, FillData } from './docx';
 const wordTools = () => import('./docx');
 
 type DType = { code: string; name: string; name_th?: string; cycle: number; cls: string; ack: boolean; active: boolean };
-type Settings = { types: DType[]; format: string; first_ver: string; remind_days: number; class_levels: string[]; fonts?: string[]; company?: string | null; company_th?: string | null };
+type Settings = { types: DType[]; format: string; first_ver: string; remind_days: number; class_levels: string[]; fonts?: string[]; company?: string | null; company_th?: string | null; page_styles?: PageStyle[]; logo_path?: string | null };
+type PageStyle = { key: string; name: string; name_th?: string; header: string[]; footer: string[] };
+type Layout = { style?: string | null; cover?: boolean; toc?: boolean; history?: boolean };
 type Me = { admin: boolean; controls: string[]; approves: string[]; to_check: number; to_approve: number; reviews_due: number; to_ack: number; to_send?: number; to_accept?: number };
 type Lib = { id: string; no: string; title: string; title_th: string | null; type_code: string; type_name: string; unit_name: string; classification: string;
   version: string; effective_on: string; next_review: string | null; status: string; read_ack: boolean; acked: boolean; pdf_path: string | null };
@@ -31,10 +33,10 @@ type Person = { id: string; full_name: string; unit_id: string | null };
 type FType = 'heading' | 'info' | 'text' | 'long' | 'number' | 'date' | 'choice' | 'checks' | 'yesno' | 'rating' | 'table' | 'photo' | 'file' | 'signature' | 'auto';
 type Field = { key: string; label: string; label_th?: string; type: FType; required?: boolean; options?: string[]; columns?: { key: string; label: string }[]; help?: string; source?: 'unit' | 'period' | 'name' | 'date' };
 type Tpl = { id: string; no: string; title: string; title_th: string | null; unit_name: string; version: string | null; source_path: string | null; source_name: string | null; pdf_path: string | null };
-type Form = { id: string; doc_id: string; no: string; title: string; title_th: string | null; version: string | null; status: string; unit_name: string; fields: Field[]; draft_fields: Field[] | null; fields_version: string | null; manages: boolean };
+type Form = { id: string; doc_id: string; no: string; title: string; title_th: string | null; version: string | null; status: string; unit_name: string; fields: Field[]; draft_fields: Field[] | null; fields_version: string | null; manages: boolean; layout: Layout; draft_layout: Layout | null };
 type Period = { start: string; end: string; due: string };
 type SubRow = { id: string; unit_id: string; period_start: string; status: 'submitted' | 'accepted' | 'returned'; submitted_at: string; submitted_by: string | null; review_note: string | null };
-type Req = { id: string; title: string; title_th: string | null; owner_unit: string; owner_unit_name: string; kind: 'form' | 'file'; form_id: string | null; form_no: string | null;
+type Req = { id: string; title: string; title_th: string | null; owner_unit: string; owner_unit_name: string; kind: 'form' | 'file'; form_id: string | null; form_doc_id: string | null; form_no: string | null;
   form_title: string | null; form_version: string | null; form_fields: Field[] | null; frequency: 'monthly' | 'quarterly' | 'yearly' | 'once'; due_days: number; starts_on: string;
   ends_on: string | null; units: string[]; submitters: string[]; instructions: string | null; active: boolean; sets: boolean; my_units: string[]; periods: Period[]; subs: SubRow[] };
 type Role = { unit_id: string; employee_id: string; role: 'controller' | 'approver' | 'delegate'; name: string };
@@ -46,6 +48,7 @@ const root = document.getElementById('app')!;
 let me: Whoami;
 let dm: Me = { admin: false, controls: [], approves: [], to_check: 0, to_approve: 0, reviews_due: 0, to_ack: 0 };
 let set: Settings = { types: [], format: '', first_ver: '1.0', remind_days: 60, class_levels: [] };
+let logoUrl = '';
 let tpls: Tpl[] = [], forms: Form[] = [], reqs: Req[] = [];
 let lib: Lib[] = [], reg: Doc[] = [], queue: QItem[] = [], units: Unit[] = [], people: Person[] = [], roles: Role[] = [];
 let tab: Tab = (TABS as readonly string[]).includes(location.hash.slice(1)) ? location.hash.slice(1) as Tab : 'library';
@@ -105,6 +108,8 @@ async function loadAll() {
   tpls = (tp.data ?? []) as Tpl[]; forms = (fo.data ?? []) as Form[]; reqs = (rq.data ?? []) as Req[];
   units = (u.data ?? []) as Unit[]; people = (p.data ?? []) as Person[]; roles = (ro.data ?? []) as Role[];
   if (openDoc) openDoc = reg.find((x) => x.id === openDoc!.id) ?? null;
+  logoUrl = '';
+  if (set.logo_path) { const { data } = await sb.storage.from('dc-files').createSignedUrl(set.logo_path, 3600); logoUrl = data?.signedUrl ?? ''; }
 }
 async function refresh() { await loadAll(); render(); }
 
@@ -406,7 +411,57 @@ function settingsView(): Node[] {
       h('tbody', null, units.filter((u) => u.active).map((u) => h('tr', null, h('td', null, h('span', { class: 'ref' }, u.code), ' ', u.name),
         h('td', { class: 'mono' }, u.doc_code ?? '—'))))))], { flush: true, acts: [h('button', { class: 'btn sm', onclick: editCodes }, tx('edit'))] }),
     roleCard,
+    pageStylesCard(),
   ];
+}
+
+// ---------- page styles (header and footer) ----------
+const HDR_ITEMS = ['logo', 'company', 'title'] as const, FTR_ITEMS = ['no', 'version', 'class', 'page'] as const;
+const styleName = (st: PageStyle) => (lang === 'th' && st.name_th ? st.name_th : st.name);
+function pageStylesCard(): Node {
+  const styles = set.page_styles ?? [];
+  return card(ty('pageStyles'), [h('div', { class: 'xs mut' }, ty('pageStylesHelp')),
+    h('ul', { class: 'list' }, styles.map((st) => h('li', null, h('div', { class: 'grow' }, h('b', null, styleName(st)),
+      h('div', { class: 'xs mut' }, `${ty('headerItems')}: ${st.header.map((k) => ty(('hi_' + k) as T2)).join(', ') || '—'}`),
+      h('div', { class: 'xs mut' }, `${ty('footerItems')}: ${st.footer.map((k) => ty(('hi_' + k) as T2)).join(', ') || '—'}`))))),
+    h('div', { class: 'row' }, h('span', { class: 'sm' }, ty('logo') + ':'), logoUrl ? h('img', { class: 'logo-sm', src: logoUrl, alt: '' }) : h('span', { class: 'xs mut' }, ty('noLogo')))],
+  { acts: [h('button', { class: 'btn sm', onclick: editPageStyles }, tx('edit'))] });
+}
+function editPageStyles() {
+  const rows: PageStyle[] = structuredClone(set.page_styles ?? []);
+  const box = h('div', { class: 'fdesign' });
+  const logoIn = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp' }) as HTMLInputElement;
+  let dropLogo = false;
+  const draw = () => box.replaceChildren(...rows.map((st, i) => {
+    const chk = (list: string[], k: string) => h('label', null, h('input', { type: 'checkbox', checked: list.includes(k), onchange: (e: Event) => {
+      const on = (e.target as HTMLInputElement).checked; const at = list.indexOf(k); if (on && at < 0) list.push(k); if (!on && at >= 0) list.splice(at, 1); } }), ' ', ty(('hi_' + k) as T2));
+    return h('div', { class: 'frow' },
+      h('div', { class: 'fg' }, field(ty('styleName'), h('input', { value: st.name, required: true, oninput: (e: Event) => { st.name = (e.target as HTMLInputElement).value; } })),
+        field(ty('styleNameTh'), h('input', { value: st.name_th ?? '', oninput: (e: Event) => { st.name_th = (e.target as HTMLInputElement).value; } }))),
+      h('div', { class: 'dsec' }, ty('headerItems')), h('div', { class: 'checks' }, HDR_ITEMS.map((k) => chk(st.header, k))),
+      h('div', { class: 'dsec' }, ty('footerItems')), h('div', { class: 'checks' }, FTR_ITEMS.map((k) => chk(st.footer, k))),
+      rows.length > 1 ? h('button', { type: 'button', class: 'btn sm ghost d', onclick: () => { rows.splice(i, 1); draw(); } }, ty('remove')) : h('div'));
+  }), h('button', { type: 'button', class: 'btn sm', onclick: () => { rows.push({ key: 'style' + Math.random().toString(36).slice(2, 7), name: '', header: ['title'], footer: ['page'] }); draw(); } }, '+ ' + ty('addStyle')));
+  draw();
+  const btn = h('button', { type: 'submit', class: 'btn p' }, tx('save')) as HTMLButtonElement;
+  const { close } = sheet(ty('pageStyles'), [box, h('div', { class: 'dsec' }, ty('logo')), h('div', { class: 'xs mut' }, ty('logoHelp')),
+    h('div', { class: 'row' }, logoUrl ? h('img', { class: 'logo-sm', src: logoUrl, alt: '' }) : null, logoIn,
+      set.logo_path ? h('label', { class: 'chk' }, h('input', { type: 'checkbox', onchange: (e: Event) => { dropLogo = (e.target as HTMLInputElement).checked; } }), ' ', ty('removeLogo')) : null)],
+  [btn], async () => {
+    if (!(await mfa())) return;
+    btn.disabled = true;
+    let logo = dropLogo ? null : set.logo_path ?? null;
+    const f = logoIn.files?.[0];
+    if (f) {
+      if (f.size > 1e6 || !/^image\/(png|jpeg|webp)$/.test(f.type)) { toast(ty('logoBad'), 'err'); btn.disabled = false; return; }
+      const path = `set/${crypto.randomUUID()}/${f.name.replace(/[^\w.\-]+/g, '_').slice(-60)}`;
+      const { error } = await sb.storage.from('dc-files').upload(path, f, { contentType: f.type, upsert: false });
+      if (error) { toast(errText(error), 'err'); btn.disabled = false; return; }
+      logo = path;
+    }
+    try { await rpc('dc_page_styles_save', { p_styles: rows, p_logo: logo }); } catch { btn.disabled = false; return; }
+    close(); toast(tx('saved')); await refresh();
+  });
 }
 
 function editCodes() {
@@ -496,7 +551,7 @@ function templatesView(): Node[] {
         h('div', { class: 'xs mut' }, f.fields.length ? `${ty('liveVer')} v${f.fields_version ?? f.version ?? ''} · ${f.unit_name} · ${f.fields.filter((x) => !ANSWERLESS.includes(x.type)).length} ${ty('fields')}`
           : `${ty('notLive')} · ${f.unit_name}`),
         f.draft_fields ? h('div', { class: 'xs' }, h('span', { class: 'pill amb' }, ty('draftWaiting'))) : null),
-      h('div', { class: 'row' }, f.fields.length ? h('button', { class: 'btn sm', onclick: () => tryForm(f, f.fields) }, ty('tryIt')) : null,
+      h('div', { class: 'row' }, f.fields.length ? h('button', { class: 'btn sm', onclick: async () => tryForm(await formMetaFor(f.doc_id, { ...f, fields: f.fields }), f.fields) }, ty('tryIt')) : null,
         f.manages ? h('button', { class: 'btn sm p', onclick: () => openBuilder(f.doc_id) }, ty('design')) : null))))
       : h('div', { class: 'empty' }, ty('formsNone'))]),
   ];
@@ -533,7 +588,7 @@ function newForm() {
 
 // ----- the builder: sections of blocks, with the printed page beside it -----
 type Section = { key: string; title: string; title_th: string; blocks: Field[] };
-type Builder = { docId: string; no: string; title: string; title_th: string | null; version: string | null; live: boolean; sections: Section[]; dirty: boolean; showPv: boolean };
+type Builder = { docId: string; no: string; title: string; title_th: string | null; version: string | null; live: boolean; sections: Section[]; dirty: boolean; showPv: boolean; layout: Layout; info: FillData | null };
 let builder: Builder | null = null;
 const BLOCKS: FType[] = ['text', 'long', 'number', 'date', 'choice', 'checks', 'yesno', 'rating', 'table', 'photo', 'file', 'info', 'signature', 'auto'];
 const AUTO_SRC = ['unit', 'period', 'name', 'date'] as const;
@@ -563,7 +618,10 @@ function openBuilder(docId: string) {
   const x = reg.find((d) => d.id === docId); const f = forms.find((y) => y.doc_id === docId);
   if (!x) return;
   builder = { docId, no: x.no, title: x.title, title_th: x.title_th, version: x.version, live: !!f?.fields.length,
-    sections: toSections(f?.draft_fields ?? (f?.fields.length ? f.fields : [{ key: 'f1', label: ty('details'), type: 'long', required: true }])), dirty: false, showPv: false };
+    sections: toSections(f?.draft_fields ?? (f?.fields.length ? f.fields : [{ key: 'f1', label: ty('details'), type: 'long', required: true }])), dirty: false, showPv: false,
+    layout: { style: set.page_styles?.[0]?.key ?? null, cover: false, toc: false, history: false, ...(f?.layout ?? {}), ...(f?.draft_layout ?? {}) }, info: null };
+  const B = builder;
+  void sb.rpc('dc_fill_data', { p_doc: docId }).then(({ data }) => { if (builder === B && data) { B.info = data as FillData; const dirty = B.dirty; render(); B.dirty = dirty; } });
   tab = 'templates'; openDoc = null; history.replaceState(null, '', '#templates'); render();
 }
 
@@ -571,14 +629,14 @@ function builderView(): Node[] {
   const B = builder!;
   const status = h('span', { class: 'pill amb', hidden: !B.dirty || undefined }, ty('unsaved'));
   const pv = h('div', { class: 'pvpage' });
-  const meta = () => ({ no: B.no, title: B.title, title_th: B.title_th, version: B.version, fields: fromSections(B.sections) });
+  const meta = (): FormMeta => ({ no: B.no, title: B.title, title_th: B.title_th, version: B.version, fields: fromSections(B.sections), layout: B.layout, info: B.info });
   const drawPv = () => pv.replaceChildren(paperOf(meta(), null));
   const touch = () => { B.dirty = true; status.hidden = false; drawPv(); };
   const redraw = () => { B.dirty = true; render(); };
   const save = async () => {
     const fields = fromSections(B.sections);
     if (B.sections.slice(1).some((s) => !s.title.trim())) { toast(ty('secNeedsTitle'), 'err'); return; }
-    try { await rpc('dc_form_save', { p_doc: B.docId, p_fields: fields }); } catch { return; }
+    try { await rpc('dc_form_save', { p_doc: B.docId, p_fields: fields, p_layout: B.layout }); } catch { return; }
     B.dirty = false; toast(ty('draftSaved')); await loadAll(); render();
   };
   const moveIn = <T,>(arr: T[], i: number, d: number) => { const j = i + d; if (j < 0 || j >= arr.length) return; [arr[i], arr[j]] = [arr[j], arr[i]]; redraw(); };
@@ -629,6 +687,11 @@ function builderView(): Node[] {
   drawPv();
   const top = card(`${ty('design')} · ${B.no}`, [
     h('div', { class: 'sm' }, lang === 'th' && B.title_th ? B.title_th : B.title),
+    h('div', { class: 'fg' },
+      field(ty('pageStyle'), h('select', { onchange: (e: Event) => { B.layout.style = (e.target as HTMLSelectElement).value || null; touch(); } },
+        opt('', ty('noStyle'), !B.layout.style), (set.page_styles ?? []).map((st) => opt(st.key, styleName(st), st.key === B.layout.style)))),
+      h('div', { class: 'checks' }, (['cover', 'toc', 'history'] as const).map((k) => h('label', null,
+        h('input', { type: 'checkbox', checked: !!B.layout[k], onchange: (e: Event) => { B.layout[k] = (e.target as HTMLInputElement).checked; touch(); } }), ' ', ty(('lay_' + k) as T2))))),
     h('div', { class: 'banner info' }, B.live ? ty('draftRuleLive').replace('{no}', B.no) : ty('draftRuleNew').replace('{no}', B.no)),
     h('div', { class: 'fbtog row' }, h('button', { type: 'button', class: `btn sm ${B.showPv ? '' : 'p'}`, onclick: () => { B.showPv = false; render(); } }, ty('edit')),
       h('button', { type: 'button', class: `btn sm ${B.showPv ? 'p' : ''}`, onclick: () => { B.showPv = true; render(); } }, ty('preview'))),
@@ -727,7 +790,13 @@ function tableOf(f: Field, rows: Record<string, string>[], edit: boolean): { nod
   return { node, read: () => data.map((r) => Object.fromEntries(cols.map((c) => [c.key, (r[c.key] ?? '').trim()]))).filter((r) => Object.values(r).some(Boolean)) };
 }
 
-type FormMeta = { no: string; title: string; title_th: string | null; version: string | null; fields: Field[] };
+type FormMeta = { no: string; title: string; title_th: string | null; version: string | null; fields: Field[]; layout?: Layout | null; info?: FillData | null };
+async function formMetaFor(docId: string | null, base: FormMeta): Promise<FormMeta> {
+  if (!docId) return base;
+  const { data } = await sb.rpc('dc_form_print', { p_doc: docId });
+  const x = data as (FillData & { layout: Layout }) | null;
+  return { ...base, layout: x?.layout ?? null, info: x };
+}
 function tryForm(f: FormMeta, fields: Field[]) {
   const ff = formFields(fields, {}, true, { auto: { unit: unitName(me.employee?.unit_id ?? null) || '—', period: '—', name: me.employee?.full_name ?? '', date: d(today()) } });
   sheet(`${ty('tryIt')} · ${f.no}`, [h('div', { class: 'sm' }, title(f)), h('div', { class: 'xs mut' }, ty('tryHelp')), ff.node],
@@ -757,22 +826,56 @@ function paperOf(f: FormMeta, sub: { unit: string; period: string; answers: Answ
       default: return sub ? (v == null || v === '' ? '—' : String(v)) : ' ';
     }
   };
-  return h('div', { class: 'paper' },
-    h('div', { class: 'phd' }, h('div', { class: 'pco' }, co), h('div', { class: 'pttl' }, h('div', null, title(f)), h('div', null, `${f.no}${f.version ? ' · v' + f.version : ''}`))),
+  const L = f.layout ?? {}; const info = f.info ?? null;
+  const st = (set.page_styles ?? []).find((x) => x.key === L.style) ?? null;
+  const hdr = st ? st.header : ['company', 'title'], ftr = st ? st.footer : ['no', 'version'];
+  let secN = 0;
+  const secLabel = (fl: Field) => (L.toc ? `${++secN}. ` : '') + fLabel(fl);
+  const header = h('div', { class: 'phd' },
+    h('div', { class: 'pco' }, hdr.includes('logo') && logoUrl ? h('img', { class: 'plogo', src: logoUrl, alt: '' }) : null, hdr.includes('company') ? h('span', null, co) : null),
+    h('div', { class: 'pttl' }, hdr.includes('title') ? h('div', null, title(f)) : null, !st ? h('div', null, `${f.no}${f.version ? ' · v' + f.version : ''}`) : null));
+  const footer = ftr.length ? h('div', { class: 'pft' },
+    ftr.includes('no') ? h('span', null, f.no) : null, ftr.includes('version') ? h('span', null, f.version ? 'v' + f.version : '') : null,
+    ftr.includes('class') ? h('span', null, (info?.classification ?? '').toUpperCase()) : null, h('span', { class: 'grow' }),
+    ftr.includes('page') ? h('span', { class: 'pnum' }, ty('pageAuto')) : null) : h('div');
+  const row = (k: string, v: string | null | undefined) => h('tr', null, h('th', { class: 'pth' }, k), h('td', null, v || '—'));
+  const cover = L.cover ? h('div', { class: 'pcover' },
+    h('div', { class: 'pcohd' }, logoUrl ? h('img', { class: 'plogo big', src: logoUrl, alt: '' }) : null, h('div', { class: 'pco' }, co)),
+    h('div', { class: 'pcotitle' }, h('div', null, info?.title_th ?? f.title_th ?? ''), h('div', null, info?.title ?? f.title)),
+    h('div', { class: 'psub' }, ty('docControl')),
+    h('table', { class: 'ptab' }, h('tbody', null, row(ty('c_title'), lang === 'th' && info?.title_th ? info.title_th : info?.title ?? f.title),
+      row(ty('c_type'), lang === 'th' && info?.type_th ? info.type_th : info?.type), row(ty('c_class'), info?.classification),
+      row(ty('c_owner'), lang === 'th' && info?.unit_th ? info.unit_th : info?.unit), row(ty('c_first'), d(info?.first_issue ?? info?.effective_on)),
+      row(ty('c_prev'), d(info?.prev_review)), row(ty('c_eff'), d(info?.effective_on)), row(ty('c_next'), d(info?.next_review)),
+      row(ty('c_no'), info?.no ?? f.no), row(ty('c_ver'), info?.version ?? f.version))),
+    h('table', { class: 'ptab' }, h('thead', null, h('tr', null, h('th', null, ''), h('th', null, ty('nameNPos')), h('th', null, ty('signature')), h('th', null, ty('date')))),
+      h('tbody', null, ([['author', ty('r_author')], ['reviewer', ty('r_reviewer')], ['approver', ty('r_approver')]] as const).map(([k, lab]) => h('tr', null, h('th', { class: 'pth' }, lab),
+        h('td', null, (info?.[k] ?? '') + (info?.[`${k}_position` as const] ? ` · ${info[`${k}_position` as const]}` : '')), h('td', { class: 'psign' }, ''), h('td', null, '')))))) : null;
+  const toc = L.toc ? h('div', { class: 'ptoc' }, h('div', { class: 'psub' }, ty('contents')),
+    h('ol', null, f.fields.filter((x) => x.type === 'heading').map((x) => h('li', null, fLabel(x))))) : null;
+  const hist = L.history ? h('div', { class: 'phist' }, h('div', { class: 'psub' }, ty('lay_history')),
+    h('table', { class: 'ptab' }, h('thead', null, h('tr', null, h('th', null, ty('rev')), h('th', null, ty('date')), h('th', null, ty('revNote')))),
+      h('tbody', null, (info?.history ?? []).length ? info!.history.map((x) => h('tr', null, h('td', null, x.version), h('td', null, d(x.date)), h('td', null, x.note)))
+        : h('tr', null, h('td', { colspan: 3 }, ty('noHistory')))))) : null;
+  const content = h('div', null,
     sub?.unit ? h('div', { class: 'pto' }, `${tx('unit')}: ${sub.unit} · ${ty('period')}: ${sub.period}`) : null,
-    f.fields.map((fl) => fl.type === 'heading' ? h('div', { class: 'psub' }, fLabel(fl))
+    toc, hist,
+    f.fields.map((fl) => fl.type === 'heading' ? h('div', { class: 'psub' }, secLabel(fl))
       : fl.type === 'info' ? h('div', { class: 'pinfo' }, fLabel(fl))
       : fl.type === 'signature' ? h('div', { class: 'psig' }, h('div', null, h('div', { class: 'line' }), h('div', null, fLabel(fl)), h('div', { class: 'pmut' }, `${ty('nameDate')}`)))
       : fl.type === 'table' ? h('div', null, h('div', null, fLabel(fl)), val(fl))
       : h('table', { class: 'ptab' }, h('tbody', null, h('tr', null, h('th', { class: 'pth' }, fLabel(fl)), h('td', { class: fl.type === 'long' ? 'plong' : undefined }, val(fl)))))),
     sub?.by ? h('div', { class: 'pterms' }, `${ty('sentBy')} ${sub.by}${sub.at ? ' · ' + fmtDateTime(sub.at, lang) : ''}`) : null);
+  return h('div', { class: `paper ${ftr.includes('page') ? 'pg' : ''}` }, cover,
+    h('table', { class: 'pframe' }, h('thead', null, h('tr', null, h('td', null, header))), h('tfoot', null, h('tr', null, h('td', null, footer))),
+      h('tbody', null, h('tr', null, h('td', null, content)))));
 }
 function printForm(f: FormMeta, sub: Parameters<typeof paperOf>[1]) {
   const doc = h('div', { class: 'printdoc' }, paperOf(f, sub));
   document.body.appendChild(doc);
   const done = () => { doc.remove(); window.removeEventListener('afterprint', done); };
   window.addEventListener('afterprint', done);
-  window.print();
+  void Promise.all(Array.from(doc.querySelectorAll('img')).map((im) => im.complete ? null : new Promise((ok) => { im.onload = ok; im.onerror = ok; }))).then(() => window.print());
   setTimeout(done, 60_000);
 }
 
@@ -872,7 +975,7 @@ async function openSub(r: Req, id: string) {
   const formMeta = { no: r.form_no ?? '', title: r.form_title ?? r.title, title_th: null, version: s.form_doc_version, fields: sentFields };
   const mine = s.submitted_by === me.employee?.id;
   const foot: Node[] = [];
-  if (r.kind === 'form') foot.push(h('button', { type: 'button', class: 'btn', onclick: () => printForm(formMeta, { unit: s.unit_name, period: perLabel(r, p), answers: s.answers ?? {}, by: s.submitted_by_name, at: s.submitted_at }) }, ty('print')));
+  if (r.kind === 'form') foot.push(h('button', { type: 'button', class: 'btn', onclick: async () => printForm(await formMetaFor(r.form_doc_id, formMeta), { unit: s.unit_name, period: perLabel(r, p), answers: s.answers ?? {}, by: s.submitted_by_name, at: s.submitted_at }) }, ty('print')));
   if (s.can_review && s.status === 'submitted' && !mine) foot.push(h('button', { type: 'button', class: 'btn p', onclick: () => review(true) }, ty('accept')), h('button', { type: 'button', class: 'btn d', onclick: () => review(false) }, ty('sendBack')));
   const { close } = sheet(`${reqTitle(r)} · ${s.unit_name}`, [
     h('div', { class: 'row' }, sPill(s.status), h('span', { class: 'sm' }, `${ty('period')} ${perLabel(r, p)}`)),
