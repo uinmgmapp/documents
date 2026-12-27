@@ -2,6 +2,7 @@
 import { lang } from './shared/i18n';
 
 const en = {
+  adminDelete: 'Delete document', adminDeleteWarn: 'This removes the document with every version, its files, change requests and read records. It cannot be undone here. The audit log keeps a copy of the details. eGRC keeps its read-only copy, marked Obsolete.', adminDeleteWhy: 'Why is it deleted?', adminDeleteType: 'To confirm, type the number', adminDeleteNo: 'The number does not match.', adminDeleted: 'Document deleted',
   reportsHow: 'How it works: the unit that needs a report sets a requirement here (what, which units, how often). Each asked unit sends its report from To send below, by uploading the file or filling in the form. Making a document in the register does not send a report. The asking unit sees each period in the grid and accepts or returns what comes in. Who can send for a unit: the people you chose on the requirement; otherwise the unit\'s controllers, approvers and delegates; and if the unit has none, anyone in that unit.',
   noSender: 'Nobody can send this yet: the unit has no people or roles. Choose who sends, or name a controller for it.',
   wt_draft: 'Draft', wt_review: 'Review', myDrafts: 'Drafts you are writing', wt_draftNone: 'No drafts or forms being designed.', wt_reviewNone: 'No reviews due, reports or requests waiting.',
@@ -62,6 +63,7 @@ const en = {
   formVer: 'form version', allPeriods: 'Last periods', ownAccept: 'Someone else in the asking unit accepts reports you sent.',
 };
 const th: Record<keyof typeof en, string> = {
+  adminDelete: 'ลบเอกสาร', adminDeleteWarn: 'จะลบเอกสารนี้พร้อมทุกฉบับ ไฟล์ คำขอเปลี่ยนแปลง และบันทึกการอ่าน ไม่สามารถย้อนกลับได้ที่นี่ บันทึกการตรวจสอบจะเก็บรายละเอียดไว้ eGRC จะเก็บสำเนาแบบอ่านอย่างเดียวไว้ในสถานะยกเลิกใช้', adminDeleteWhy: 'ลบเพราะอะไร', adminDeleteType: 'เพื่อยืนยัน ให้พิมพ์เลขที่', adminDeleteNo: 'เลขที่ไม่ตรงกัน', adminDeleted: 'ลบเอกสารแล้ว',
   reportsHow: 'วิธีการ: หน่วยงานที่ต้องการรายงานตั้งรายการที่ต้องส่งที่นี่ (อะไร หน่วยงานใด บ่อยแค่ไหน) หน่วยงานที่ถูกขอจะส่งรายงานจาก "ต้องส่ง" ด้านล่าง โดยแนบไฟล์หรือกรอกแบบฟอร์ม การสร้างเอกสารในทะเบียนไม่ใช่การส่งรายงาน หน่วยงานที่ขอจะเห็นแต่ละรอบในตาราง และรับหรือส่งคืนรายงานที่เข้ามา ผู้ส่งแทนหน่วยงาน: ผู้ที่เลือกไว้ในรายการ ถ้าไม่ได้เลือกคือผู้ควบคุม ผู้อนุมัติ และผู้แทนของหน่วยงาน และถ้าหน่วยงานยังไม่มีบทบาทเหล่านี้ คือทุกคนในหน่วยงานนั้น',
   noSender: 'ยังไม่มีใครส่งได้: หน่วยงานนี้ยังไม่มีพนักงานหรือผู้รับผิดชอบ เลือกผู้ส่ง หรือระบุผู้ควบคุมของหน่วยงาน',
   wt_draft: 'ฉบับร่าง', wt_review: 'ทบทวน', myDrafts: 'ฉบับร่างที่คุณกำลังเขียน', wt_draftNone: 'ไม่มีฉบับร่างหรือแบบฟอร์มที่กำลังออกแบบ', wt_reviewNone: 'ไม่มีเอกสารถึงกำหนดทบทวน รายงาน หรือคำขอที่รออยู่',

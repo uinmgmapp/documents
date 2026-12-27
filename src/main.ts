@@ -2,7 +2,7 @@ import './shared/fonts';
 import './shared/styles.css';
 import './app.css';
 import { sb, whoami, errText, type Whoami } from './shared/supabase';
-import { requireSession, ensureMfa, signOut, notice } from './shared/auth';
+import { requireSession, ensureMfa, signOut, notice, confirmItsYou } from './shared/auth';
 import { h, mount, toast, fmtDate, fmtDateTime } from './shared/ui';
 import { t, lang } from './shared/i18n';
 import { shell, card, field, sheet } from './shared/shell';
@@ -286,6 +286,23 @@ function registerView(): Node[] {
   ];
 }
 
+function adminDelete(x: Doc) {
+  const why = h('textarea', { rows: 2, required: true, maxlength: 200 });
+  const no = h('input', { required: true, autocomplete: 'off', placeholder: x.no });
+  const sh = sheet(`${ty('adminDelete')} · ${x.no}`, [
+    h('div', { class: 'banner bad' }, ty('adminDeleteWarn')),
+    field(ty('adminDeleteWhy'), why, { full: true }),
+    field(`${ty('adminDeleteType')} ${x.no}`, no, { full: true }),
+  ], [h('button', { class: 'btn d', type: 'submit' }, ty('adminDelete'))], async () => {
+    if (no.value.trim() !== x.no) { toast(ty('adminDeleteNo'), 'err'); return; }
+    if (!(await confirmItsYou())) return;
+    let res: { no: string; files: string[] };
+    try { res = await rpc('dc_delete', { p_doc: x.id, p_reason: why.value.trim() }) as { no: string; files: string[] }; } catch { return; }
+    if (res.files.length) await sb.storage.from('dc-files').remove(res.files);
+    sh.close(); toast(ty('adminDeleted')); openDoc = null; await refresh();
+  });
+}
+
 function docView(x: Doc): Node[] {
   const box = h('div', null, h('div', { class: 'empty' }, h('span', { class: 'spin sm', role: 'status', 'aria-label': '…' })));
   void sb.rpc('dc_doc', { p_id: x.id }).then(({ data, error }) => {
@@ -320,6 +337,8 @@ function docView(x: Doc): Node[] {
       toast(tx('deleted')); openDoc = null; await refresh();
     } }, tx('deleteDraft')));
   }
+  // Admin only: delete the whole document (every version and its files), with a reason; kept in the audit log
+  if (me.access.admin) acts.push(h('button', { class: 'btn sm ghost d', onclick: () => adminDelete(x) }, ty('adminDelete')));
   const row = (k: TKey, v: Node | string | null) => h('div', { class: 'kv' }, h('div', { class: 'k' }, tx(k)), h('div', { class: 'v' }, v ?? '—'));
   return [
     h('button', { class: 'backbtn', onclick: () => { openDoc = null; render(); } }, '← ' + tx('back')),
