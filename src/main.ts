@@ -16,7 +16,7 @@ type DType = { code: string; name: string; name_th?: string; cycle: number; cls:
 type Settings = { types: DType[]; format: string; first_ver: string; remind_days: number; class_levels: string[]; fonts?: string[]; company?: string | null; company_th?: string | null; page_styles?: PageStyle[]; logo_path?: string | null };
 type PageStyle = { key: string; name: string; name_th?: string; header: string[]; footer: string[] };
 type Layout = { style?: string | null; cover?: boolean; toc?: boolean; history?: boolean };
-type Me = { admin: boolean; controls: string[]; approves: string[]; to_check: number; to_approve: number; reviews_due: number; to_ack: number; to_send?: number; to_accept?: number; my_waiting?: number };
+type Me = { admin: boolean; rights?: string[]; controls: string[]; approves: string[]; to_check: number; to_approve: number; reviews_due: number; to_ack: number; to_send?: number; to_accept?: number; my_waiting?: number };
 type Lib = { id: string; no: string; title: string; title_th: string | null; type_code: string; type_name: string; unit_name: string; classification: string;
   version: string; effective_on: string; next_review: string | null; status: string; read_ack: boolean; acked: boolean; pdf_path: string | null };
 type Doc = { id: string; no: string; title: string; title_th: string | null; type_code: string; type_name: string; unit_id: string; unit_name: string; classification: string;
@@ -72,10 +72,13 @@ const kpi = (v: string | number, l: string, tone = '', go?: () => void) =>
 const stPill = (s: string) => h('span', { class: `pill ${s === 'Effective' ? 'grn' : s === 'Obsolete' ? '' : s === 'Draft' ? '' : 'amb'}` }, tx(('st_' + s) as TKey));
 const cPill = (s: string) => h('span', { class: `pill ${s === 'done' ? 'grn' : s === 'rejected' ? 'red' : s === 'cancelled' ? '' : 'amb'}` }, tx(('c_' + s) as TKey));
 const reviewLate = (x: { next_review: string | null; status: string }) => x.status === 'Effective' && !!x.next_review && x.next_review < today();
+// what the person may do here (Admin > Users Management > Roles & rights)
+const may = (r: string) => Boolean(me.access.admin) || (dm.rights ?? (dm.admin ? ['doc.any', 'roles.set', 'settings', 'styles'] : [])).includes(r);
+const anySettings = () => may('settings') || may('roles.set') || may('styles');
 const canCreate = () => dm.admin || dm.controls.length > 0;
 const canSetReq = () => dm.admin || dm.controls.length > 0 || dm.approves.length > 0;
 const goTab = (k: Tab) => { if (!leaveBuilder()) return; builder = null; tab = k; openDoc = null; history.replaceState(null, '', '#' + k); render(); };
-const tabsFor = () => TABS.filter((k) => !SIDE.includes(k) && (k !== 'settings' || dm.admin) && (k !== 'register' || dm.admin || reg.length > 0 || canCreate())
+const tabsFor = () => TABS.filter((k) => !SIDE.includes(k) && (k !== 'settings' || anySettings()) && (k !== 'register' || dm.admin || reg.length > 0 || canCreate())
   && (k !== 'templates' || tpls.length > 0 || forms.length > 0 || canCreate()) && (k !== 'reports' || reqs.length > 0 || canSetReq()));
 
 async function rpc<T = unknown>(fn: string, args: Record<string, unknown>): Promise<T> {
@@ -463,7 +466,9 @@ function settingsView(): Node[] {
         ...roles.filter((x) => x.unit_id === u.id && x.role === r).map((x) => h('span', { class: 'pill' }, x.name, ' ',
           h('button', { type: 'button', class: 'lnk', onclick: () => setRole(u.id, x.employee_id, r, false) }, '✕'))),
         h('button', { type: 'button', class: 'btn sm ghost', onclick: () => pickRole(u, r) }, '+'))))))))], { flush: true });
-  const strip = h('div', { class: 'ptabs' }, ([['types', ty('st_types')], ['units', ty('st_units')], ['roles', tx('roles')], ['pages', ty('st_pages')]] as [STab, string][])
+  const stOk = (k: STab) => (k === 'roles' ? may('roles.set') : k === 'pages' ? may('styles') : may('settings'));
+  if (!stOk(sTab)) sTab = (['types', 'units', 'roles', 'pages'] as STab[]).find(stOk) ?? sTab;
+  const strip = h('div', { class: 'ptabs' }, ([['types', ty('st_types')], ['units', ty('st_units')], ['roles', tx('roles')], ['pages', ty('st_pages')]] as [STab, string][]).filter(([k]) => stOk(k))
     .map(([k, l]) => h('button', { class: sTab === k ? 'on' : '', onclick: () => { sTab = k; render(); } }, l)));
   if (sTab === 'units') return [strip, card(tx('docCodes'), [h('div', { class: 'xs mut' }, tx('docCodesHelp')), h('div', { class: 'tw' }, h('table', { class: 't' },
       h('thead', null, h('tr', null, h('th', null, tx('unit')), h('th', null, tx('docCode')))),
