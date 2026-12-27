@@ -287,7 +287,7 @@ function registerView(): Node[] {
 }
 
 function docView(x: Doc): Node[] {
-  const box = h('div', null, h('div', { class: 'empty' }, '…'));
+  const box = h('div', null, h('div', { class: 'empty' }, h('span', { class: 'spin sm', role: 'status', 'aria-label': '…' })));
   void sb.rpc('dc_doc', { p_id: x.id }).then(({ data, error }) => {
     if (error) { box.replaceChildren(h('div', { class: 'banner bad' }, errText(error))); return; }
     const info = data as { changes: Change[]; acks: number };
