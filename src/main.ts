@@ -179,7 +179,7 @@ function workView(): Node[] {
   const toCheck = queue.filter((q) => q.can_decide !== false && q.step === 'check'), toApprove = queue.filter((q) => q.can_decide !== false && q.step === 'approve');
   const counts: Record<WTab, number> = { draft: drafts.length + fdrafts.length + bare.length, review: reviews.length + changes.length + nAccept, send: nSend, check: toCheck.length, approve: toApprove.length };
   if (!wTab) wTab = counts.approve ? 'approve' : counts.check ? 'check' : counts.send ? 'send' : counts.review ? 'review' : 'draft';
-  const strip = h('div', { class: 'ptabs' }, ([['draft', ty('wt_draft')], ['review', ty('wt_review')], ['send', ty('toSend')], ['check', tx('toCheck')], ['approve', tx('toApprove')]] as [WTab, string][])
+  const strip = h('div', { class: 'ptabs' }, ([['draft', ty('wt_draft')], ['review', ty('wt_review')], ['check', tx('toCheck')], ['approve', tx('toApprove')], ['send', ty('submission')]] as [WTab, string][])
     .map(([k, l]) => h('button', { class: wTab === k ? 'on' : '', onclick: () => { wTab = k; render(); } }, l, counts[k] ? h('span', { class: 'cnt' }, String(counts[k])) : null)));
   const openD = (x: Doc) => () => { openDoc = x; tab = 'register'; render(); window.scrollTo(0, 0); };
   const empty = (k: T2) => h('div', { class: 'empty' }, ty(k));
@@ -209,7 +209,7 @@ function workView(): Node[] {
     ];
     if (!changes.length && !reviews.length && !nAccept) body = [empty('wt_reviewNone')];
   } else if (wTab === 'send') {
-    body = [sendRows.length ? card(`${ty('toSend')} (${sendRows.length})`, h('ul', { class: 'list' }, sendRows), { flush: true }) : empty('nothingToSend')];
+    body = [sendRows.length ? card(`${ty('submission')} (${sendRows.length})`, h('ul', { class: 'list' }, sendRows), { flush: true }) : empty('nothingToSend')];
   } else {
     const items = wTab === 'check' ? toCheck : toApprove;
     body = items.length ? approvalCards(items) : [empty(wTab === 'check' ? 'wt_checkNone' : 'wt_approveNone')];
@@ -1091,22 +1091,36 @@ function reportsView(): Node[] {
   const nSend = toSendRows().length;
   return [
     h('div', { class: 'mut sm' }, ty('reportsHow')),
-    nSend ? h('div', { class: 'banner info' }, `${ty('reportsToSend')}: ${nSend} · `, h('button', { class: 'linkbtn', onclick: () => { wTab = 'send'; goTab('work'); } }, ty('toSend'))) : h('div'),
-    ...asked.map((r) => {
-      const ps = r.periods.slice(0, 6);
-      return card(reqTitle(r), [
-        h('div', { class: 'xs mut' }, `${ty(('f_' + r.frequency) as T2)} · ${r.kind === 'form' ? `${ty('k_form')} ${r.form_no ?? ''}` : ty('k_file')} · ${ty('due')} +${r.due_days} · ${r.owner_unit_name}${r.active ? '' : ' · ✕ ' + ty('active')}`),
-        ps.length ? h('div', { class: 'tblwrap' }, h('table', { class: 'tbl' },
-          h('thead', null, h('tr', null, h('th', null, tx('unit')), ps.map((p) => h('th', null, perLabel(r, p))))),
-          h('tbody', null, r.units.map((u) => h('tr', null, h('td', null, unitName(u), r.no_sender?.includes(u) ? h('div', { class: 'xs red' }, ty('noSender')) : null), ps.map((p) => {
-            const s = subOf(r, u, p);
-            return h('td', null, s ? h('button', { class: 'linkbtn', onclick: () => openSub(r, s.id) }, sPill(s.status)) : sPill('missing', p.due < td));
-          }))))))
-          : h('div', { class: 'xs mut' }, `${ty('startsOn')} ${d(r.starts_on)}`),
-      ], { acts: [h('button', { class: 'btn sm', onclick: () => editReq(r) }, ty('editReq'))] });
-    }),
+    nSend ? h('div', { class: 'banner info' }, `${ty('reportsToSend')}: ${nSend} · `, h('button', { class: 'linkbtn', onclick: () => { wTab = 'send'; goTab('work'); } }, ty('submission'))) : h('div'),
+    asked.length ? card(`${ty('askedFor')} (${asked.length})`, h('ul', { class: 'list' }, asked.map((r) => {
+      const p = r.periods[0];
+      const subs = p ? r.units.map((u) => subOf(r, u, p)) : [];
+      const sent = subs.filter((x) => x && x.status !== 'returned').length, wait = subs.filter((x) => x?.status === 'submitted').length;
+      const late = p && p.due < td ? subs.filter((x) => !x || x.status === 'returned').length : 0;
+      return h('li', { class: 'r', onclick: () => reqGrid(r) },
+        h('div', { class: 'grow' }, h('div', null, h('b', null, reqTitle(r)), r.active ? null : h('span', { class: 'pill' }, ' ✕ ' + ty('active'))),
+          h('div', { class: 'xs mut' }, `${ty(('f_' + r.frequency) as T2)} · ${r.kind === 'form' ? `${ty('k_form')} ${r.form_no ?? ''}` : ty('k_file')} · ${r.units.length} ${tx('unit')} · ${r.owner_unit_name}`),
+          h('div', { class: 'xs' }, p ? `${perLabel(r, p)} · ${ty('due')} ${d(p.due)} · ${ty('sentOf').replace('{a}', String(sent)).replace('{b}', String(r.units.length))}` : `${ty('startsOn')} ${d(r.starts_on)}`)),
+        wait ? h('span', { class: 'pill amb' }, `${wait} ${ty('toAccept')}`) : null, late ? h('span', { class: 'pill red' }, `${late} ${ty('late')}`) : null,
+        h('button', { class: 'btn sm', onclick: (e: Event) => { e.stopPropagation(); editReq(r); } }, ty('editReq')));
+    })), { flush: true }) : h('div'),
     !nSend && !asked.length && !reqs.length ? h('div', { class: 'empty' }, ty('reqNone')) : h('div'),
   ];
+}
+
+/** One required report: every unit and its last six periods; tap a status to open what was sent. */
+function reqGrid(r: Req) {
+  const td = today(); const ps = r.periods.slice(0, 6);
+  const { close } = sheet(reqTitle(r), [
+    h('div', { class: 'xs mut' }, `${ty(('f_' + r.frequency) as T2)} · ${r.kind === 'form' ? `${ty('k_form')} ${r.form_no ?? ''}` : ty('k_file')} · ${ty('due')} +${r.due_days} · ${r.owner_unit_name}${r.active ? '' : ' · ✕ ' + ty('active')}`),
+    ps.length ? h('div', { class: 'tblwrap' }, h('table', { class: 'tbl' },
+      h('thead', null, h('tr', null, h('th', null, tx('unit')), ps.map((p) => h('th', null, perLabel(r, p))))),
+      h('tbody', null, r.units.map((u) => h('tr', null, h('td', null, unitName(u), r.no_sender?.includes(u) ? h('div', { class: 'xs red' }, ty('noSender')) : null), ps.map((p) => {
+        const s = subOf(r, u, p);
+        return h('td', null, s ? h('button', { class: 'linkbtn', onclick: () => { close(); openSub(r, s.id); } }, sPill(s.status)) : sPill('missing', p.due < td));
+      }))))))
+      : h('div', { class: 'xs mut' }, `${ty('startsOn')} ${d(r.starts_on)}`),
+  ], [h('button', { type: 'button', class: 'btn', onclick: () => { close(); editReq(r); } }, ty('editReq'))]);
 }
 
 function sendReport(r: Req, unit: string, p: Period) {

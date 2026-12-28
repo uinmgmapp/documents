@@ -2,6 +2,7 @@
 import { lang } from './shared/i18n';
 
 const en = {
+  submission: 'Submission', sentOf: '{a} of {b} sent',
   formFile: 'Form file (Word or Excel)', formFileHelp: 'Staff download this file to fill it in. It is enough on its own.', formPdf: 'PDF copy (optional)', formPdfHelp: 'Only if you also want a copy staff can read without Word or Excel.',
   formFileNeeded: 'Attach the form file.', dlForm: 'Download form',
   notInReg: 'Not in the register yet', designNext: 'Finish the design, then submit it to the register', formTitle: 'Form title', newDesignHelp: 'The unit that will own the form. It gets its number from this unit when you submit it to the register.',
@@ -14,7 +15,7 @@ const en = {
   fromDesign: 'From its design template', fromDesignHelp: 'Readers open the form page built in Templates ({n} fields). No file to upload.', designHasDraft: 'Your saved draft design is used.',
   noDesignYet: 'No design yet.', designIt: 'Design it', uploadFiles: 'Upload files', uploadFilesHelp: 'A PDF copy for reading, and the editable file if you have it.',
   adminDelete: 'Delete document', adminDeleteWarn: 'This removes the document with every version, its files, change requests and read records. It cannot be undone here. The audit log keeps a copy of the details. eGRC keeps its read-only copy, marked Obsolete.', adminDeleteWhy: 'Why is it deleted?', adminDeleteType: 'To confirm, type the number', adminDeleteNo: 'The number does not match.', adminDeleted: 'Document deleted',
-  reportsHow: 'How it works: the unit that needs a report sets a requirement here (what, which units, how often). Each asked unit sends its report from My work > To send, by uploading the file or filling in the form. Making a document in the register does not send a report. The asking unit sees each period in the grid and accepts or returns what comes in. Who can send for a unit: the people you chose on the requirement; otherwise the unit\'s controllers, approvers and delegates; and if the unit has none, anyone in that unit.',
+  reportsHow: 'How it works: the unit that needs a report sets a requirement here (what, which units, how often). Each asked unit sends its report from My work > Submission, by uploading the file or filling in the form. Making a document in the register does not send a report. The asking unit sees each period in the grid and accepts or returns what comes in. Who can send for a unit: the people you chose on the requirement; otherwise the unit\'s controllers, approvers and delegates; and if the unit has none, anyone in that unit.',
   noSender: 'Nobody can send this yet: the unit has no people or roles. Choose who sends, or name a controller for it.',
   wt_draft: 'Draft', wt_review: 'Review', myDrafts: 'Drafts you are writing', wt_draftNone: 'No drafts or forms being designed.', wt_reviewNone: 'No reviews due, reports or requests waiting.',
   wt_checkNone: 'Nothing waits for you to check.', wt_approveNone: 'Nothing waits for you to approve.',
@@ -74,6 +75,7 @@ const en = {
   formVer: 'form version', allPeriods: 'Last periods', ownAccept: 'Someone else in the asking unit accepts reports you sent.',
 };
 const th: Record<keyof typeof en, string> = {
+  submission: 'การส่งรายงาน', sentOf: 'ส่งแล้ว {a} จาก {b}',
   formFile: 'ไฟล์แบบฟอร์ม (Word หรือ Excel)', formFileHelp: 'พนักงานดาวน์โหลดไฟล์นี้ไปกรอก ใช้ไฟล์นี้อย่างเดียวได้', formPdf: 'ไฟล์ PDF (ไม่บังคับ)', formPdfHelp: 'ใส่เมื่อต้องการให้พนักงานเปิดอ่านได้โดยไม่ต้องใช้ Word หรือ Excel',
   formFileNeeded: 'แนบไฟล์แบบฟอร์ม', dlForm: 'ดาวน์โหลดแบบฟอร์ม',
   notInReg: 'ยังไม่ได้ขึ้นทะเบียน', designNext: 'ออกแบบให้เสร็จ แล้วส่งขึ้นทะเบียน', formTitle: 'ชื่อแบบฟอร์ม', newDesignHelp: 'หน่วยงานที่เป็นเจ้าของแบบฟอร์ม เลขที่เอกสารจะออกตามหน่วยงานนี้เมื่อส่งขึ้นทะเบียน',
@@ -86,7 +88,7 @@ const th: Record<keyof typeof en, string> = {
   fromDesign: 'ใช้แม่แบบที่ออกแบบไว้', fromDesignHelp: 'ผู้อ่านจะเปิดหน้าแบบฟอร์มที่สร้างในเมนูแม่แบบ ({n} ช่อง) ไม่ต้องอัปโหลดไฟล์', designHasDraft: 'ใช้แบบร่างที่บันทึกไว้',
   noDesignYet: 'ยังไม่ได้ออกแบบ', designIt: 'ออกแบบ', uploadFiles: 'อัปโหลดไฟล์', uploadFilesHelp: 'ไฟล์ PDF สำหรับอ่าน และไฟล์ที่แก้ไขได้ถ้ามี',
   adminDelete: 'ลบเอกสาร', adminDeleteWarn: 'จะลบเอกสารนี้พร้อมทุกฉบับ ไฟล์ คำขอเปลี่ยนแปลง และบันทึกการอ่าน ไม่สามารถย้อนกลับได้ที่นี่ บันทึกการตรวจสอบจะเก็บรายละเอียดไว้ eGRC จะเก็บสำเนาแบบอ่านอย่างเดียวไว้ในสถานะยกเลิกใช้', adminDeleteWhy: 'ลบเพราะอะไร', adminDeleteType: 'เพื่อยืนยัน ให้พิมพ์เลขที่', adminDeleteNo: 'เลขที่ไม่ตรงกัน', adminDeleted: 'ลบเอกสารแล้ว',
-  reportsHow: 'วิธีการ: หน่วยงานที่ต้องการรายงานตั้งรายการที่ต้องส่งที่นี่ (อะไร หน่วยงานใด บ่อยแค่ไหน) หน่วยงานที่ถูกขอจะส่งรายงานจาก งานของฉัน > "ต้องส่ง" โดยแนบไฟล์หรือกรอกแบบฟอร์ม การสร้างเอกสารในทะเบียนไม่ใช่การส่งรายงาน หน่วยงานที่ขอจะเห็นแต่ละรอบในตาราง และรับหรือส่งคืนรายงานที่เข้ามา ผู้ส่งแทนหน่วยงาน: ผู้ที่เลือกไว้ในรายการ ถ้าไม่ได้เลือกคือผู้ควบคุม ผู้อนุมัติ และผู้แทนของหน่วยงาน และถ้าหน่วยงานยังไม่มีบทบาทเหล่านี้ คือทุกคนในหน่วยงานนั้น',
+  reportsHow: 'วิธีการ: หน่วยงานที่ต้องการรายงานตั้งรายการที่ต้องส่งที่นี่ (อะไร หน่วยงานใด บ่อยแค่ไหน) หน่วยงานที่ถูกขอจะส่งรายงานจาก งานของฉัน > "การส่งรายงาน" โดยแนบไฟล์หรือกรอกแบบฟอร์ม การสร้างเอกสารในทะเบียนไม่ใช่การส่งรายงาน หน่วยงานที่ขอจะเห็นแต่ละรอบในตาราง และรับหรือส่งคืนรายงานที่เข้ามา ผู้ส่งแทนหน่วยงาน: ผู้ที่เลือกไว้ในรายการ ถ้าไม่ได้เลือกคือผู้ควบคุม ผู้อนุมัติ และผู้แทนของหน่วยงาน และถ้าหน่วยงานยังไม่มีบทบาทเหล่านี้ คือทุกคนในหน่วยงานนั้น',
   noSender: 'ยังไม่มีใครส่งได้: หน่วยงานนี้ยังไม่มีพนักงานหรือผู้รับผิดชอบ เลือกผู้ส่ง หรือระบุผู้ควบคุมของหน่วยงาน',
   wt_draft: 'ฉบับร่าง', wt_review: 'ทบทวน', myDrafts: 'ฉบับร่างที่คุณกำลังเขียน', wt_draftNone: 'ไม่มีฉบับร่างหรือแบบฟอร์มที่กำลังออกแบบ', wt_reviewNone: 'ไม่มีเอกสารถึงกำหนดทบทวน รายงาน หรือคำขอที่รออยู่',
   wt_checkNone: 'ไม่มีรายการรอคุณตรวจสอบ', wt_approveNone: 'ไม่มีรายการรอคุณอนุมัติ',
