@@ -2,6 +2,11 @@
 import { lang } from './shared/i18n';
 
 const en = {
+  notInReg: 'Not in the register yet', designNext: 'Finish the design, then submit it to the register', formTitle: 'Form title', newDesignHelp: 'The unit that will own the form. It gets its number from this unit when you submit it to the register.',
+  nfNew: 'Design a new form', nfNewHelp: 'Design it first. When it is finished, submit it to the register to get its number, then issue it.', nfReg: 'For a Form already in the register', nfRegHelp: 'Design the template of a Form document that is registered but has no design yet.',
+  saveBeforeReg: 'Save the design first.', dropDesignAsk: 'Delete this design? It was never registered, so nothing else is affected.', newDesign: 'New form design', dropDesign: 'Delete design',
+  designFirstHelp: 'This form is not in the register yet. Design it and save your work as often as you like. When it is finished, choose Submit to register: you then set its checker, approver and other register details, and it gets its number.',
+  submitReg: 'Submit to register', submitRegHelp: 'Check the register details. The form gets its number when you submit. Then issue it from its page: its design template is used, so there is no file to upload.', registeredAs: 'Added to the register as {no}. You can issue it now.',
   openDesign: 'Open design', openDoc: 'Open', fromDesignPill: 'From design template', noDesign: 'This document has no design template.',
   designPending: 'This is the design waiting for approval. Once approved it becomes the issued version.', contentFrom: 'Content of this version',
   fromDesign: 'From its design template', fromDesignHelp: 'Readers open the form page built in Templates ({n} fields). No file to upload.', designHasDraft: 'Your saved draft design is used.',
@@ -67,6 +72,11 @@ const en = {
   formVer: 'form version', allPeriods: 'Last periods', ownAccept: 'Someone else in the asking unit accepts reports you sent.',
 };
 const th: Record<keyof typeof en, string> = {
+  notInReg: 'ยังไม่ได้ขึ้นทะเบียน', designNext: 'ออกแบบให้เสร็จ แล้วส่งขึ้นทะเบียน', formTitle: 'ชื่อแบบฟอร์ม', newDesignHelp: 'หน่วยงานที่เป็นเจ้าของแบบฟอร์ม เลขที่เอกสารจะออกตามหน่วยงานนี้เมื่อส่งขึ้นทะเบียน',
+  nfNew: 'ออกแบบแบบฟอร์มใหม่', nfNewHelp: 'ออกแบบก่อน เมื่อเสร็จแล้วส่งขึ้นทะเบียนเพื่อรับเลขที่เอกสาร แล้วจึงประกาศใช้', nfReg: 'สำหรับแบบฟอร์มที่ขึ้นทะเบียนแล้ว', nfRegHelp: 'ออกแบบแม่แบบให้เอกสารประเภทแบบฟอร์มที่ขึ้นทะเบียนแล้วแต่ยังไม่มีแบบ',
+  saveBeforeReg: 'บันทึกแบบก่อน', dropDesignAsk: 'ลบแบบนี้? แบบนี้ยังไม่เคยขึ้นทะเบียน จึงไม่กระทบส่วนอื่น', newDesign: 'ออกแบบแบบฟอร์มใหม่', dropDesign: 'ลบแบบ',
+  designFirstHelp: 'แบบฟอร์มนี้ยังไม่ได้ขึ้นทะเบียน ออกแบบและบันทึกได้ตามต้องการ เมื่อเสร็จแล้วกด ส่งขึ้นทะเบียน เพื่อกำหนดผู้ตรวจสอบ ผู้อนุมัติ และรายละเอียดทะเบียน แล้วรับเลขที่เอกสาร',
+  submitReg: 'ส่งขึ้นทะเบียน', submitRegHelp: 'ตรวจสอบรายละเอียดทะเบียน แบบฟอร์มจะได้รับเลขที่เมื่อส่ง จากนั้นประกาศใช้จากหน้าของเอกสาร โดยใช้แม่แบบที่ออกแบบไว้ ไม่ต้องอัปโหลดไฟล์', registeredAs: 'ขึ้นทะเบียนแล้วเป็น {no} ประกาศใช้ได้เลย',
   openDesign: 'เปิดแบบฟอร์ม', openDoc: 'เปิด', fromDesignPill: 'จากแม่แบบที่ออกแบบ', noDesign: 'เอกสารนี้ยังไม่มีแม่แบบที่ออกแบบ',
   designPending: 'นี่คือแบบที่รออนุมัติ เมื่ออนุมัติแล้วจะเป็นฉบับที่ประกาศใช้', contentFrom: 'เนื้อหาของฉบับนี้',
   fromDesign: 'ใช้แม่แบบที่ออกแบบไว้', fromDesignHelp: 'ผู้อ่านจะเปิดหน้าแบบฟอร์มที่สร้างในเมนูแม่แบบ ({n} ช่อง) ไม่ต้องอัปโหลดไฟล์', designHasDraft: 'ใช้แบบร่างที่บันทึกไว้',

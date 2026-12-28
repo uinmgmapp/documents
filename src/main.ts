@@ -22,7 +22,7 @@ type Lib = { id: string; no: string; title: string; title_th: string | null; typ
 type Doc = { id: string; no: string; title: string; title_th: string | null; type_code: string; type_name: string; unit_id: string; unit_name: string; classification: string;
   owner_id: string | null; owner_name: string | null; checker_id: string | null; checker_name: string | null; approver_id: string | null; approver_name: string | null;
   review_cycle: number; read_ack: boolean; scope: 'all' | 'units'; units: string[]; description: string | null; status: string; version: string | null;
-  effective_on: string | null; next_review: string | null; pdf_path: string | null; source_path: string | null; source_name: string | null; manages: boolean; from_design?: boolean;
+  effective_on: string | null; next_review: string | null; pdf_path: string | null; source_path: string | null; source_name: string | null; manages: boolean; from_design?: boolean; registered?: boolean;
   open_change: { id: string; kind: string; status: string } | null };
 type Change = { id: string; kind: string; version: string | null; note: string | null; status: string; pdf_path: string | null; source_path: string | null; source_name: string | null;
   requested_by: string | null; requested_at: string; checked_by: string | null; checked_at: string | null; check_note: string | null;
@@ -76,6 +76,11 @@ const reviewLate = (x: { next_review: string | null; status: string }) => x.stat
 const may = (r: string) => Boolean(me.access.admin) || (dm.rights ?? (dm.admin ? ['doc.any', 'roles.set', 'settings', 'styles'] : [])).includes(r);
 const anySettings = () => may('settings') || may('roles.set') || may('styles');
 const canCreate = () => dm.admin || dm.controls.length > 0;
+/** In the register: everything except a form that is still being designed before it is submitted. */
+const inReg = (x: { registered?: boolean }) => x.registered !== false;
+const designsOnly = () => reg.filter((x) => !inReg(x) && x.manages);
+/** A form's number, or a "not in the register yet" mark for a design that has no number yet. */
+const formNo = (docId: string, no: string) => (reg.some((x) => x.id === docId && !inReg(x)) ? h('span', { class: 'pill amb' }, ty('notInReg')) : h('b', null, no));
 const canSetReq = () => dm.admin || dm.controls.length > 0 || dm.approves.length > 0;
 const goTab = (k: Tab) => { if (!leaveBuilder()) return; builder = null; tab = k; openDoc = null; history.replaceState(null, '', '#' + k); render(); };
 const tabsFor = () => TABS.filter((k) => !SIDE.includes(k) && (k !== 'settings' || anySettings()) && (k !== 'register' || dm.admin || reg.length > 0 || canCreate())
@@ -145,7 +150,7 @@ function render() {
 
 // ---------- dashboard and my work ----------
 function dashboardView(): Node[] {
-  const late = reg.filter(reviewLate);
+  const late = reg.filter((x) => inReg(x) && reviewLate(x));
   return [
     h('div', { class: 'kpis' },
       kpi(lib.length, tx('inLibrary'), '', () => goTab('library')),
@@ -155,14 +160,14 @@ function dashboardView(): Node[] {
     reg.length ? card(tx('register'), h('div', { class: 'tw' }, h('table', { class: 't' },
       h('thead', null, h('tr', null, h('th', null, tx('status')), h('th', null, ''))),
       h('tbody', null, ['Draft', 'In review', 'Effective', 'Under revision', 'Obsolete'].map((s) => h('tr', null, h('td', null, stPill(s)),
-        h('td', { class: 'mono' }, String(reg.filter((x) => x.status === s).length))))))), { flush: true }) : null,
+        h('td', { class: 'mono' }, String(reg.filter((x) => inReg(x) && x.status === s).length))))))), { flush: true }) : null,
     h('div', { class: 'mut sm' }, tx('egrcNote')),
   ].filter(Boolean) as Node[];
 }
 
 /** My document work: drafts I am writing, changes in progress, forms I am designing, reviews due and reports. Checking and approving live in Approvals; reading in Self > Documents. */
-const myDrafts = () => reg.filter((x) => x.manages && (x.status === 'Draft' || x.open_change !== null));
-const myForms = () => forms.filter((f) => f.manages && !!f.draft_fields);
+const myDrafts = () => reg.filter((x) => inReg(x) && x.manages && (x.status === 'Draft' || x.open_change !== null));
+const myForms = () => forms.filter((f) => f.manages && (!!f.draft_fields || reg.some((x) => x.id === f.doc_id && !inReg(x))));
 const myReviews = () => reg.filter((x) => x.manages && x.status === 'Effective' && !x.open_change && x.next_review
   && x.next_review <= new Date(Date.now() + 7 * 3600e3 + reviewWindow(x.review_cycle) * 864e5).toISOString().slice(0, 10));
 /** Days before the next review that it counts as due: the reminder setting, but at most a third of the review cycle. */
@@ -170,8 +175,9 @@ function reviewWindow(cycle: number | null) { return Math.min(set.remind_days, M
 function workView(): Node[] {
   const drafts = myDrafts().filter((x) => !x.open_change), changes = myDrafts().filter((x) => x.open_change), fdrafts = myForms(), reviews = myReviews();
   const nSend = dm.to_send ?? 0, nAccept = dm.to_accept ?? 0;
+  const bare = designsOnly().filter((x) => !forms.some((f) => f.doc_id === x.id));
   const toCheck = queue.filter((q) => q.can_decide !== false && q.step === 'check'), toApprove = queue.filter((q) => q.can_decide !== false && q.step === 'approve');
-  const counts: Record<WTab, number> = { draft: drafts.length + fdrafts.length, review: reviews.length + changes.length + nSend + nAccept, check: toCheck.length, approve: toApprove.length };
+  const counts: Record<WTab, number> = { draft: drafts.length + fdrafts.length + bare.length, review: reviews.length + changes.length + nSend + nAccept, check: toCheck.length, approve: toApprove.length };
   if (!wTab) wTab = counts.approve ? 'approve' : counts.check ? 'check' : counts.review ? 'review' : 'draft';
   const strip = h('div', { class: 'ptabs' }, ([['draft', ty('wt_draft')], ['review', ty('wt_review')], ['check', tx('toCheck')], ['approve', tx('toApprove')]] as [WTab, string][])
     .map(([k, l]) => h('button', { class: wTab === k ? 'on' : '', onclick: () => { wTab = k; render(); } }, l, counts[k] ? h('span', { class: 'cnt' }, String(counts[k])) : null)));
@@ -182,11 +188,13 @@ function workView(): Node[] {
     body = [
       drafts.length ? card(`${ty('myDrafts')} (${drafts.length})`, h('ul', { class: 'list' }, drafts.map((x) => h('li', { class: 'r', onclick: openD(x) },
         h('div', { class: 'grow' }, h('div', null, h('b', null, x.no), ' · ', title(x)), h('div', { class: 'xs mut' }, ty('draftNext'))), stPill(x.status)))), { flush: true }) : null,
-      fdrafts.length ? card(`${ty('formsDesigning')} (${fdrafts.length})`, h('ul', { class: 'list' }, fdrafts.map((f) => h('li', { class: 'r', onclick: () => openBuilder(f.doc_id) },
-        h('div', { class: 'grow' }, h('div', null, h('b', null, f.no), ' · ', title(f)), h('div', { class: 'xs mut' }, `${ty('draftWaiting')} · ${f.unit_name}`)),
-        h('span', { class: 'btn sm' }, ty('design'))))), { flush: true }) : null,
+      fdrafts.length || bare.length ? card(`${ty('formsDesigning')} (${fdrafts.length + bare.length})`, h('ul', { class: 'list' }, [
+        ...fdrafts.map((f) => ({ id: f.doc_id, no: f.no, t: title(f), unit: f.unit_name })), ...bare.map((x) => ({ id: x.id, no: x.no, t: title(x), unit: x.unit_name }))].map((f) =>
+        h('li', { class: 'r', onclick: () => openBuilder(f.id) },
+          h('div', { class: 'grow' }, h('div', null, formNo(f.id, f.no), ' · ', f.t), h('div', { class: 'xs mut' }, `${reg.some((x) => x.id === f.id && !inReg(x)) ? ty('designNext') : ty('draftWaiting')} · ${f.unit}`)),
+          h('span', { class: 'btn sm' }, ty('design'))))), { flush: true }) : null,
     ];
-    if (!drafts.length && !fdrafts.length) body = [empty('wt_draftNone')];
+    if (!drafts.length && !fdrafts.length && !bare.length) body = [empty('wt_draftNone')];
   } else if (wTab === 'review') {
     const waitOf = (x: Doc) => queue.find((q) => q.doc_id === x.id);
     body = [
@@ -270,7 +278,7 @@ function libraryView(): Node[] {
 // ---------- register ----------
 function registerView(): Node[] {
   const q = fq.toLowerCase();
-  const rows = reg.filter((x) => (!q || `${x.no} ${x.title} ${x.title_th ?? ''}`.toLowerCase().includes(q)) && (!fType || x.type_code === fType)
+  const rows = reg.filter((x) => inReg(x) && (!q || `${x.no} ${x.title} ${x.title_th ?? ''}`.toLowerCase().includes(q)) && (!fType || x.type_code === fType)
     && (!fUnit || x.unit_id === fUnit) && (!fStatus || x.status === fStatus));
   const unitIds = [...new Set(reg.map((x) => x.unit_id))];
   return [
@@ -368,7 +376,7 @@ function personSelect(sel: string | null, allowEmpty = true) {
   return h('select', null, allowEmpty ? opt('', tx('none'), !sel) : null, people.map((p) => opt(p.id, p.full_name, p.id === sel))) as HTMLSelectElement;
 }
 
-function editDoc(x?: Doc) {
+function editDoc(x?: Doc, o: { register?: boolean } = {}) {
   const myUnits = dm.admin ? units.filter((u) => u.active) : units.filter((u) => dm.controls.includes(u.id));
   const ttl = h('input', { value: x?.title ?? '', required: true }) as HTMLInputElement;
   const ttlTh = h('input', { value: x?.title_th ?? '' }) as HTMLInputElement;
@@ -392,7 +400,9 @@ function editDoc(x?: Doc) {
   const fill = () => { const y = set.types.find((z) => z.code === type.value); if (!y || x) return; cycle.value = String(y.cycle); ackBox.checked = !!y.ack; cls.value = y.cls; };
   type.onchange = fill; if (!x) fill();
   const desc = h('textarea', { rows: 3 }, x?.description ?? '') as HTMLTextAreaElement;
-  const { close } = sheet(x ? `${tx('edit')} · ${x.no}` : tx('newDoc'), [
+  if (o.register) type.disabled = true;
+  const { close } = sheet(o.register ? ty('submitReg') : x ? `${tx('edit')} · ${x.no}` : tx('newDoc'), [
+    o.register ? h('div', { class: 'xs mut' }, ty('submitRegHelp')) : h('div'),
     h('div', { class: 'fg' }, field(tx('docTitle'), ttl, { full: true }), field(tx('titleTh'), ttlTh, { full: true }), field(tx('type'), type), field(tx('unit'), unit),
       field(tx('classification'), cls), field(tx('reviewCycle'), cycle), field(tx('owner'), owner), field(tx('checker'), checker, { help: tx('checkerHelp') }),
       field(tx('approver'), approver, { help: tx('approverHelp') }), field(tx('scope'), scope),
@@ -401,11 +411,12 @@ function editDoc(x?: Doc) {
   ], [h('button', { type: 'submit', class: 'btn p' }, tx('save'))], async () => {
     let saved: Doc;
     try {
-      saved = await rpc<Doc>('dc_doc_save', { p: { id: x?.id, title: ttl.value, title_th: ttlTh.value, type_code: type.value, unit_id: unit.value, classification: cls.value,
+      saved = await rpc<Doc>(o.register ? 'dc_design_register' : 'dc_doc_save', { p: { id: x?.id, title: ttl.value, title_th: ttlTh.value, type_code: type.value, unit_id: unit.value, classification: cls.value,
         owner_id: owner.value, checker_id: checker.value, approver_id: approver.value, review_cycle: cycle.value, read_ack: ackBox.checked, scope: scope.value,
         units: [...picked], description: desc.value } });
     } catch { return; }
-    close(); toast(tx('saved')); await loadAll(); openDoc = reg.find((r) => r.id === saved.id) ?? null; tab = 'register'; render();
+    close(); toast(o.register ? ty('registeredAs').replace('{no}', saved.no) : tx('saved')); if (o.register) builder = null;
+    await loadAll(); openDoc = reg.find((r) => r.id === saved.id) ?? null; tab = 'register'; history.replaceState(null, '', '#register'); render();
   });
 }
 
@@ -637,26 +648,30 @@ const ANSWERLESS: FType[] = ['heading', 'info', 'signature', 'auto'];
 
 function templatesView(): Node[] {
   if (builder) return builderView();
-  const mine = reg.filter((x) => x.manages && x.status !== 'Obsolete');
+  const mine = reg.filter((x) => inReg(x) && x.manages && x.status !== 'Obsolete');
   return [
     card(ty('tplWord'), [h('div', { class: 'xs mut' }, ty('tplWordHelp')), tpls.length ? h('ul', { class: 'list' }, tpls.map((x) => h('li', null,
       h('div', { class: 'grow' }, h('div', null, h('b', null, x.no), ' · ', title(x)), h('div', { class: 'xs mut' }, `v${x.version ?? ''} · ${x.unit_name} · ${x.source_name ?? ''}`)),
       h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => openFile(x.source_path) }, ty('tplBlank')),
         mine.length && /\.docx$/i.test(x.source_name ?? '') ? h('button', { class: 'btn sm p', onclick: () => fillTemplate(x) }, ty('tplFill')) : null))))
       : h('div', { class: 'empty' }, ty('tplNone'))]),
-    card(ty('forms'), [h('div', { class: 'xs mut' }, ty('formsHelp')), forms.length ? h('ul', { class: 'list' }, forms.map((f) => h('li', null,
-      h('div', { class: 'grow' }, h('div', null, h('b', null, f.no), ' · ', title(f), ' ', f.status !== 'Effective' ? stPill(f.status) : null),
+    card(ty('forms'), [h('div', { class: 'xs mut' }, ty('formsHelp')), forms.length || designsOnly().length ? h('ul', { class: 'list' }, [
+      ...designsOnly().filter((x) => !forms.some((f) => f.doc_id === x.id)).map((x) => h('li', null,
+        h('div', { class: 'grow' }, h('div', null, formNo(x.id, x.no), ' · ', title(x)), h('div', { class: 'xs mut' }, `${ty('notLive')} · ${x.unit_name}`)),
+        h('div', { class: 'row' }, h('button', { class: 'btn sm p', onclick: () => openBuilder(x.id) }, ty('design'))))),
+      ...forms.map((f) => h('li', null,
+      h('div', { class: 'grow' }, h('div', null, formNo(f.doc_id, f.no), ' · ', title(f), ' ', f.status !== 'Effective' && reg.every((x) => x.id !== f.doc_id || inReg(x)) ? stPill(f.status) : null),
         h('div', { class: 'xs mut' }, f.fields.length ? `${ty('liveVer')} v${f.fields_version ?? f.version ?? ''} · ${f.unit_name} · ${f.fields.filter((x) => !ANSWERLESS.includes(x.type)).length} ${ty('fields')}`
           : `${ty('notLive')} · ${f.unit_name}`),
         f.draft_fields ? h('div', { class: 'xs' }, h('span', { class: 'pill amb' }, ty('draftWaiting'))) : null),
       h('div', { class: 'row' }, f.fields.length ? h('button', { class: 'btn sm', onclick: async () => tryForm(await formMetaFor(f.doc_id, { ...f, fields: f.fields }), f.fields) }, ty('tryIt')) : null,
-        f.manages ? h('button', { class: 'btn sm p', onclick: () => openBuilder(f.doc_id) }, ty('design')) : null))))
+        f.manages ? h('button', { class: 'btn sm p', onclick: () => openBuilder(f.doc_id) }, ty('design')) : null)))])
       : h('div', { class: 'empty' }, ty('formsNone'))]),
   ];
 }
 
 function fillTemplate(t: Tpl) {
-  const mine = reg.filter((x) => x.manages && x.status !== 'Obsolete');
+  const mine = reg.filter((x) => inReg(x) && x.manages && x.status !== 'Obsolete');
   const tp = h('select', null, tpls.filter((x) => /\.docx$/i.test(x.source_name ?? '')).map((x) => opt(x.id, `${x.no} · ${title(x)}`, x.id === t.id))) as HTMLSelectElement;
   const doc = h('select', null, mine.map((x) => opt(x.id, `${x.no} · ${title(x)}`))) as HTMLSelectElement;
   const btn = h('button', { type: 'submit', class: 'btn p' }, ty('tplMake')) as HTMLButtonElement;
@@ -676,17 +691,38 @@ function fillTemplate(t: Tpl) {
   });
 }
 
+/** A new form: design it first and submit it to the register when finished, or design one for a Form already in the register. */
 function newForm() {
-  const free = reg.filter((x) => x.manages && x.type_code === 'FM' && x.status !== 'Obsolete' && !forms.some((f) => f.doc_id === x.id));
-  if (!free.length) { toast(ty('noFmDocs'), 'err'); return; }
+  const free = reg.filter((x) => inReg(x) && x.manages && x.type_code === 'FM' && x.status !== 'Obsolete' && !forms.some((f) => f.doc_id === x.id));
+  const myUnits = dm.admin ? units.filter((u) => u.active) : units.filter((u) => dm.controls.includes(u.id));
+  let mode: 'new' | 'reg' = 'new';
+  const ttl = h('input', { required: true }) as HTMLInputElement, ttlTh = h('input') as HTMLInputElement;
+  const unit = h('select', null, myUnits.map((u) => opt(u.id, `${u.code} · ${u.name}`))) as HTMLSelectElement;
   const doc = h('select', null, free.map((x) => opt(x.id, `${x.no} · ${title(x)}`))) as HTMLSelectElement;
-  const { close } = sheet(ty('newForm'), [field(ty('formFor'), doc, { full: true, help: ty('formForHelp') })],
-    [h('button', { type: 'submit', class: 'btn p' }, ty('design'))], () => { close(); openBuilder(doc.value); });
+  const newBox = h('div', { class: 'fg' }, field(ty('formTitle'), ttl, { full: true }), field(tx('titleTh'), ttlTh, { full: true }), field(tx('unit'), unit, { full: true, help: ty('newDesignHelp') }));
+  const regBox = field(ty('formFor'), doc, { full: true, help: ty('formForHelp') });
+  const pick = h('div', { class: 'dpicks' });
+  const draw = () => {
+    newBox.hidden = mode !== 'new'; regBox.hidden = mode !== 'reg'; ttl.required = mode === 'new';
+    const ch = (m: 'new' | 'reg', label: string, help: string) => h('label', { class: `dpick ${mode === m ? 'on' : ''}` },
+      h('input', { type: 'radio', name: 'nf', checked: mode === m, onchange: () => { mode = m; draw(); } }), h('div', null, h('div', { class: 'sm' }, label), h('div', { class: 'xs mut' }, help)));
+    pick.replaceChildren(ch('new', ty('nfNew'), ty('nfNewHelp')), ch('reg', ty('nfReg'), ty('nfRegHelp')));
+  };
+  if (!myUnits.length && !free.length) { toast(ty('noFmDocs'), 'err'); return; }
+  if (!myUnits.length) mode = 'reg';
+  const { close } = sheet(ty('newForm'), [free.length && myUnits.length ? pick : h('div'), mode === 'new' || myUnits.length ? newBox : h('div'), regBox],
+    [h('button', { type: 'submit', class: 'btn p' }, ty('design'))], async () => {
+      if (mode === 'reg') { close(); openBuilder(doc.value); return; }
+      let d: Doc;
+      try { d = await rpc<Doc>('dc_design_new', { p: { title: ttl.value, title_th: ttlTh.value, unit_id: unit.value } }); } catch { return; }
+      close(); await loadAll(); openBuilder(d.id);
+    });
+  draw();
 }
 
 // ----- the builder: sections of blocks, with the printed page beside it -----
 type Section = { key: string; title: string; title_th: string; blocks: Field[] };
-type Builder = { docId: string; no: string; title: string; title_th: string | null; version: string | null; live: boolean; sections: Section[]; dirty: boolean; showPv: boolean; layout: Layout; info: FillData | null };
+type Builder = { docId: string; registered: boolean; no: string; title: string; title_th: string | null; version: string | null; live: boolean; sections: Section[]; dirty: boolean; showPv: boolean; layout: Layout; info: FillData | null };
 let builder: Builder | null = null;
 const BLOCKS: FType[] = ['text', 'long', 'number', 'date', 'choice', 'checks', 'yesno', 'rating', 'table', 'photo', 'file', 'info', 'signature', 'auto'];
 const AUTO_SRC = ['unit', 'period', 'name', 'date'] as const;
@@ -715,7 +751,7 @@ function fromSections(ss: Section[]): Field[] {
 function openBuilder(docId: string) {
   const x = reg.find((d) => d.id === docId); const f = forms.find((y) => y.doc_id === docId);
   if (!x) return;
-  builder = { docId, no: x.no, title: x.title, title_th: x.title_th, version: x.version, live: !!f?.fields.length,
+  builder = { docId, registered: inReg(x), no: inReg(x) ? x.no : `FM-${units.find((u) => u.id === x.unit_id)?.doc_code || units.find((u) => u.id === x.unit_id)?.code || ''}-…`, title: x.title, title_th: x.title_th, version: x.version, live: !!f?.fields.length,
     sections: toSections(f?.draft_fields ?? (f?.fields.length ? f.fields : [{ key: 'f1', label: ty('details'), type: 'long', required: true }])), dirty: false, showPv: false,
     layout: { style: set.page_styles?.[0]?.key ?? null, cover: false, toc: false, history: false, ...(f?.layout ?? {}), ...(f?.draft_layout ?? {}) }, info: null };
   const B = builder;
@@ -783,20 +819,32 @@ function builderView(): Node[] {
     B.sections.length > 1 ? h('button', { type: 'button', class: 'btn sm ghost d', onclick: () => { if (s.blocks.length && !confirm(ty('removeSecQ'))) return; B.sections.splice(i, 1); redraw(); } }, ty('remove')) : null,
   ].filter((n): n is HTMLButtonElement => !!n) }));
   drawPv();
-  const top = card(`${ty('design')} · ${B.no}`, [
+  const toRegister = async () => {
+    if (B.dirty) { toast(ty('saveBeforeReg'), 'err'); return; }
+    const x = reg.find((d) => d.id === B.docId); if (x) editDoc(x, { register: true });
+  };
+  const dropDesign = async () => {
+    if (!confirm(ty('dropDesignAsk'))) return;
+    try { await rpc('dc_draft_delete', { p_id: B.docId }); } catch { return; }
+    builder = null; toast(tx('deleted')); await refresh();
+  };
+  const top = card(B.registered ? `${ty('design')} · ${B.no}` : ty('newDesign'), [
+    !B.registered ? h('div', { class: 'banner info' }, ty('designFirstHelp')) : h('div'),
     h('div', { class: 'sm' }, lang === 'th' && B.title_th ? B.title_th : B.title),
     h('div', { class: 'fg' },
       field(ty('pageStyle'), h('select', { onchange: (e: Event) => { B.layout.style = (e.target as HTMLSelectElement).value || null; touch(); } },
         opt('', ty('noStyle'), !B.layout.style), (set.page_styles ?? []).map((st) => opt(st.key, styleName(st), st.key === B.layout.style)))),
       h('div', { class: 'checks' }, (['cover', 'toc', 'history'] as const).map((k) => h('label', null,
         h('input', { type: 'checkbox', checked: !!B.layout[k], onchange: (e: Event) => { B.layout[k] = (e.target as HTMLInputElement).checked; touch(); } }), ' ', ty(('lay_' + k) as T2))))),
-    h('div', { class: 'banner info' }, B.live ? ty('draftRuleLive').replace('{no}', B.no) : ty('draftRuleNew').replace('{no}', B.no)),
+    B.registered ? h('div', { class: 'banner info' }, B.live ? ty('draftRuleLive').replace('{no}', B.no) : ty('draftRuleNew').replace('{no}', B.no)) : h('div'),
     h('div', { class: 'fbtog row' }, h('button', { type: 'button', class: `btn sm ${B.showPv ? '' : 'p'}`, onclick: () => { B.showPv = false; render(); } }, ty('edit')),
       h('button', { type: 'button', class: `btn sm ${B.showPv ? 'p' : ''}`, onclick: () => { B.showPv = true; render(); } }, ty('preview'))),
   ], { acts: [status,
     h('button', { type: 'button', class: 'btn sm', onclick: () => tryForm(meta(), meta().fields) }, ty('tryIt')),
     h('button', { type: 'button', class: 'btn sm', onclick: () => printForm(meta(), null) }, ty('print')),
-    h('button', { type: 'button', class: 'btn sm p', onclick: save }, ty('saveDraft'))] });
+    h('button', { type: 'button', class: `btn sm ${B.registered ? 'p' : ''}`, onclick: save }, ty('saveDraft')),
+    !B.registered ? h('button', { type: 'button', class: 'btn sm p', onclick: toRegister }, ty('submitReg')) : null,
+    !B.registered ? h('button', { type: 'button', class: 'btn sm ghost d', onclick: dropDesign }, ty('dropDesign')) : null].filter((n): n is HTMLElement => !!n) });
   return [
     h('button', { class: 'backbtn', onclick: () => { if (!leaveBuilder()) return; builder = null; render(); } }, '← ' + ty('forms')),
     top,
