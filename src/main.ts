@@ -54,7 +54,7 @@ let lib: Lib[] = [], reg: Doc[] = [], queue: QItem[] = [], units: Unit[] = [], p
 /** The page in the address: Self/Team in the menu opens the overview, shown as #team (old #dashboard links still work). */
 const hashKey = () => { const k = location.hash.slice(1); return k === 'team' ? 'dashboard' : k === 'approvals' ? 'work' : k; };
 // My work's own tabs; old #approvals links open Approve
-type WTab = 'draft' | 'review' | 'check' | 'approve';
+type WTab = 'draft' | 'review' | 'send' | 'check' | 'approve';
 let wTab: WTab | null = location.hash === '#approvals' ? 'approve' : null;
 let tab: Tab = (TABS as readonly string[]).includes(hashKey()) ? hashKey() as Tab : 'library';
 let openDoc: Doc | null = null;
@@ -174,12 +174,12 @@ const myReviews = () => reg.filter((x) => x.manages && x.status === 'Effective' 
 function reviewWindow(cycle: number | null) { return Math.min(set.remind_days, Math.max(1, Math.floor((cycle ?? 12) * 30 / 3))); }
 function workView(): Node[] {
   const drafts = myDrafts().filter((x) => !x.open_change), changes = myDrafts().filter((x) => x.open_change), fdrafts = myForms(), reviews = myReviews();
-  const nSend = dm.to_send ?? 0, nAccept = dm.to_accept ?? 0;
+  const sendRows = toSendRows(), nSend = sendRows.length, nAccept = dm.to_accept ?? 0;
   const bare = designsOnly().filter((x) => !forms.some((f) => f.doc_id === x.id));
   const toCheck = queue.filter((q) => q.can_decide !== false && q.step === 'check'), toApprove = queue.filter((q) => q.can_decide !== false && q.step === 'approve');
-  const counts: Record<WTab, number> = { draft: drafts.length + fdrafts.length + bare.length, review: reviews.length + changes.length + nSend + nAccept, check: toCheck.length, approve: toApprove.length };
-  if (!wTab) wTab = counts.approve ? 'approve' : counts.check ? 'check' : counts.review ? 'review' : 'draft';
-  const strip = h('div', { class: 'ptabs' }, ([['draft', ty('wt_draft')], ['review', ty('wt_review')], ['check', tx('toCheck')], ['approve', tx('toApprove')]] as [WTab, string][])
+  const counts: Record<WTab, number> = { draft: drafts.length + fdrafts.length + bare.length, review: reviews.length + changes.length + nAccept, send: nSend, check: toCheck.length, approve: toApprove.length };
+  if (!wTab) wTab = counts.approve ? 'approve' : counts.check ? 'check' : counts.send ? 'send' : counts.review ? 'review' : 'draft';
+  const strip = h('div', { class: 'ptabs' }, ([['draft', ty('wt_draft')], ['review', ty('wt_review')], ['send', ty('toSend')], ['check', tx('toCheck')], ['approve', tx('toApprove')]] as [WTab, string][])
     .map(([k, l]) => h('button', { class: wTab === k ? 'on' : '', onclick: () => { wTab = k; render(); } }, l, counts[k] ? h('span', { class: 'cnt' }, String(counts[k])) : null)));
   const openD = (x: Doc) => () => { openDoc = x; tab = 'register'; render(); window.scrollTo(0, 0); };
   const empty = (k: T2) => h('div', { class: 'empty' }, ty(k));
@@ -204,11 +204,12 @@ function workView(): Node[] {
       reviews.length ? card(`${tx('reviewsDue')} (${reviews.length})`, h('ul', { class: 'list' }, reviews.map((x) => h('li', { class: 'r', onclick: openD(x) },
         h('div', { class: 'grow' }, h('div', null, h('b', null, x.no), ' · ', title(x)), h('div', { class: 'xs mut' }, `${tx('nextReview')} ${d(x.next_review)}`)),
         reviewLate(x) ? h('span', { class: 'pill red' }, tx('overdue')) : null))), { flush: true }) : null,
-      nSend || nAccept ? card(ty('reports'), h('ul', { class: 'list' },
-        nSend ? h('li', { class: 'r', onclick: () => goTab('reports') }, h('div', { class: 'grow' }, ty('reportsToSend')), h('span', { class: 'pill amb' }, String(nSend))) : null,
-        nAccept ? h('li', { class: 'r', onclick: () => goTab('reports') }, h('div', { class: 'grow' }, ty('toAccept')), h('span', { class: 'pill amb' }, String(nAccept))) : null), { flush: true }) : null,
+      nAccept ? card(ty('reports'), h('ul', { class: 'list' },
+        h('li', { class: 'r', onclick: () => goTab('reports') }, h('div', { class: 'grow' }, ty('toAccept')), h('span', { class: 'pill amb' }, String(nAccept)))), { flush: true }) : null,
     ];
-    if (!changes.length && !reviews.length && !nSend && !nAccept) body = [empty('wt_reviewNone')];
+    if (!changes.length && !reviews.length && !nAccept) body = [empty('wt_reviewNone')];
+  } else if (wTab === 'send') {
+    body = [sendRows.length ? card(`${ty('toSend')} (${sendRows.length})`, h('ul', { class: 'list' }, sendRows), { flush: true }) : empty('nothingToSend')];
   } else {
     const items = wTab === 'check' ? toCheck : toApprove;
     body = items.length ? approvalCards(items) : [empty(wTab === 'check' ? 'wt_checkNone' : 'wt_approveNone')];
@@ -1062,7 +1063,8 @@ const perLabel = (r: Req, p: Period) => r.frequency === 'once' ? d(p.start) : r.
 const subOf = (r: Req, unit: string, p: Period) => r.subs.find((s) => s.unit_id === unit && s.period_start === p.start);
 const sPill = (st: string, late = false) => h('span', { class: `pill ${st === 'accepted' ? 'grn' : st === 'returned' || late ? 'red' : st === 'submitted' ? 'amb' : ''}` }, late && st === 'missing' ? ty('late') : ty(('s_' + st) as T2));
 
-function reportsView(): Node[] {
+/** Reports my units are asked to send now (due, late, or sent back), one row each: shown in My work > To send. */
+function toSendRows(): Node[] {
   const td = today();
   const sendRows: Node[] = [];
   for (const r of reqs.filter((x) => x.active && x.my_units.length)) {
@@ -1080,10 +1082,16 @@ function reportsView(): Node[] {
       });
     }
   }
+  return sendRows;
+}
+
+function reportsView(): Node[] {
+  const td = today();
   const asked = reqs.filter((r) => r.sets);
+  const nSend = toSendRows().length;
   return [
     h('div', { class: 'mut sm' }, ty('reportsHow')),
-    card(ty('toSend'), sendRows.length ? h('ul', { class: 'list' }, sendRows) : h('div', { class: 'empty' }, ty('nothingToSend'))),
+    nSend ? h('div', { class: 'banner info' }, `${ty('reportsToSend')}: ${nSend} · `, h('button', { class: 'linkbtn', onclick: () => { wTab = 'send'; goTab('work'); } }, ty('toSend'))) : h('div'),
     ...asked.map((r) => {
       const ps = r.periods.slice(0, 6);
       return card(reqTitle(r), [
@@ -1097,7 +1105,7 @@ function reportsView(): Node[] {
           : h('div', { class: 'xs mut' }, `${ty('startsOn')} ${d(r.starts_on)}`),
       ], { acts: [h('button', { class: 'btn sm', onclick: () => editReq(r) }, ty('editReq'))] });
     }),
-    !sendRows.length && !asked.length && !reqs.length ? h('div', { class: 'empty' }, ty('reqNone')) : h('div'),
+    !nSend && !asked.length && !reqs.length ? h('div', { class: 'empty' }, ty('reqNone')) : h('div'),
   ];
 }
 
