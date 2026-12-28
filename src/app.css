@@ -200,3 +200,8 @@ label.chk{display:flex;gap:6px;align-items:center;font-size:13px}
 @page cover{margin:16mm}
 .xs.amb{color:var(--amb)}
 .ptabs .cnt{margin-left:6px;font:500 10.5px var(--f-mono);background:#c4731b;color:#fff;border-radius:8px;padding:0 6px}
+.dpicks{display:grid;gap:6px}
+.dpick{display:flex;gap:10px;align-items:flex-start;padding:9px 11px;border:1px solid var(--line);border-radius:9px;cursor:pointer}
+.dpick.on{border-color:var(--acc);background:var(--panel)}.dpick.dis{opacity:.6;cursor:default}
+.dpick input{margin-top:3px}
+.dview{background:#fff;border:1px solid var(--line);border-radius:8px;padding:16px;overflow:auto;max-height:70vh}

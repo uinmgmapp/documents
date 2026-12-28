@@ -2,6 +2,10 @@
 import { lang } from './shared/i18n';
 
 const en = {
+  openDesign: 'Open design', openDoc: 'Open', fromDesignPill: 'From design template', noDesign: 'This document has no design template.',
+  designPending: 'This is the design waiting for approval. Once approved it becomes the issued version.', contentFrom: 'Content of this version',
+  fromDesign: 'From its design template', fromDesignHelp: 'Readers open the form page built in Templates ({n} fields). No file to upload.', designHasDraft: 'Your saved draft design is used.',
+  noDesignYet: 'No design yet.', designIt: 'Design it', uploadFiles: 'Upload files', uploadFilesHelp: 'A PDF copy for reading, and the editable file if you have it.',
   adminDelete: 'Delete document', adminDeleteWarn: 'This removes the document with every version, its files, change requests and read records. It cannot be undone here. The audit log keeps a copy of the details. eGRC keeps its read-only copy, marked Obsolete.', adminDeleteWhy: 'Why is it deleted?', adminDeleteType: 'To confirm, type the number', adminDeleteNo: 'The number does not match.', adminDeleted: 'Document deleted',
   reportsHow: 'How it works: the unit that needs a report sets a requirement here (what, which units, how often). Each asked unit sends its report from To send below, by uploading the file or filling in the form. Making a document in the register does not send a report. The asking unit sees each period in the grid and accepts or returns what comes in. Who can send for a unit: the people you chose on the requirement; otherwise the unit\'s controllers, approvers and delegates; and if the unit has none, anyone in that unit.',
   noSender: 'Nobody can send this yet: the unit has no people or roles. Choose who sends, or name a controller for it.',
@@ -63,6 +67,10 @@ const en = {
   formVer: 'form version', allPeriods: 'Last periods', ownAccept: 'Someone else in the asking unit accepts reports you sent.',
 };
 const th: Record<keyof typeof en, string> = {
+  openDesign: 'เปิดแบบฟอร์ม', openDoc: 'เปิด', fromDesignPill: 'จากแม่แบบที่ออกแบบ', noDesign: 'เอกสารนี้ยังไม่มีแม่แบบที่ออกแบบ',
+  designPending: 'นี่คือแบบที่รออนุมัติ เมื่ออนุมัติแล้วจะเป็นฉบับที่ประกาศใช้', contentFrom: 'เนื้อหาของฉบับนี้',
+  fromDesign: 'ใช้แม่แบบที่ออกแบบไว้', fromDesignHelp: 'ผู้อ่านจะเปิดหน้าแบบฟอร์มที่สร้างในเมนูแม่แบบ ({n} ช่อง) ไม่ต้องอัปโหลดไฟล์', designHasDraft: 'ใช้แบบร่างที่บันทึกไว้',
+  noDesignYet: 'ยังไม่ได้ออกแบบ', designIt: 'ออกแบบ', uploadFiles: 'อัปโหลดไฟล์', uploadFilesHelp: 'ไฟล์ PDF สำหรับอ่าน และไฟล์ที่แก้ไขได้ถ้ามี',
   adminDelete: 'ลบเอกสาร', adminDeleteWarn: 'จะลบเอกสารนี้พร้อมทุกฉบับ ไฟล์ คำขอเปลี่ยนแปลง และบันทึกการอ่าน ไม่สามารถย้อนกลับได้ที่นี่ บันทึกการตรวจสอบจะเก็บรายละเอียดไว้ eGRC จะเก็บสำเนาแบบอ่านอย่างเดียวไว้ในสถานะยกเลิกใช้', adminDeleteWhy: 'ลบเพราะอะไร', adminDeleteType: 'เพื่อยืนยัน ให้พิมพ์เลขที่', adminDeleteNo: 'เลขที่ไม่ตรงกัน', adminDeleted: 'ลบเอกสารแล้ว',
   reportsHow: 'วิธีการ: หน่วยงานที่ต้องการรายงานตั้งรายการที่ต้องส่งที่นี่ (อะไร หน่วยงานใด บ่อยแค่ไหน) หน่วยงานที่ถูกขอจะส่งรายงานจาก "ต้องส่ง" ด้านล่าง โดยแนบไฟล์หรือกรอกแบบฟอร์ม การสร้างเอกสารในทะเบียนไม่ใช่การส่งรายงาน หน่วยงานที่ขอจะเห็นแต่ละรอบในตาราง และรับหรือส่งคืนรายงานที่เข้ามา ผู้ส่งแทนหน่วยงาน: ผู้ที่เลือกไว้ในรายการ ถ้าไม่ได้เลือกคือผู้ควบคุม ผู้อนุมัติ และผู้แทนของหน่วยงาน และถ้าหน่วยงานยังไม่มีบทบาทเหล่านี้ คือทุกคนในหน่วยงานนั้น',
   noSender: 'ยังไม่มีใครส่งได้: หน่วยงานนี้ยังไม่มีพนักงานหรือผู้รับผิดชอบ เลือกผู้ส่ง หรือระบุผู้ควบคุมของหน่วยงาน',

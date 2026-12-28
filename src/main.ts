@@ -18,15 +18,15 @@ type PageStyle = { key: string; name: string; name_th?: string; header: string[]
 type Layout = { style?: string | null; cover?: boolean; toc?: boolean; history?: boolean };
 type Me = { admin: boolean; rights?: string[]; controls: string[]; approves: string[]; to_check: number; to_approve: number; reviews_due: number; to_ack: number; to_send?: number; to_accept?: number; my_waiting?: number };
 type Lib = { id: string; no: string; title: string; title_th: string | null; type_code: string; type_name: string; unit_name: string; classification: string;
-  version: string; effective_on: string; next_review: string | null; status: string; read_ack: boolean; acked: boolean; pdf_path: string | null };
+  version: string; effective_on: string; next_review: string | null; status: string; read_ack: boolean; acked: boolean; pdf_path: string | null; from_design?: boolean };
 type Doc = { id: string; no: string; title: string; title_th: string | null; type_code: string; type_name: string; unit_id: string; unit_name: string; classification: string;
   owner_id: string | null; owner_name: string | null; checker_id: string | null; checker_name: string | null; approver_id: string | null; approver_name: string | null;
   review_cycle: number; read_ack: boolean; scope: 'all' | 'units'; units: string[]; description: string | null; status: string; version: string | null;
-  effective_on: string | null; next_review: string | null; pdf_path: string | null; source_path: string | null; source_name: string | null; manages: boolean;
+  effective_on: string | null; next_review: string | null; pdf_path: string | null; source_path: string | null; source_name: string | null; manages: boolean; from_design?: boolean;
   open_change: { id: string; kind: string; status: string } | null };
 type Change = { id: string; kind: string; version: string | null; note: string | null; status: string; pdf_path: string | null; source_path: string | null; source_name: string | null;
   requested_by: string | null; requested_at: string; checked_by: string | null; checked_at: string | null; check_note: string | null;
-  decided_by: string | null; decided_at: string | null; decision_note: string | null; check_result?: CheckResult | null };
+  decided_by: string | null; decided_at: string | null; decision_note: string | null; check_result?: CheckResult | null; from_design?: boolean };
 type QItem = Change & { doc_id: string; no: string; title: string; unit_name: string; step: 'check' | 'approve'; current_version: string | null; mine?: boolean; can_decide?: boolean; waiting_for?: string | null };
 type Unit = { id: string; code: string; name: string; parent_id: string | null; active: boolean; doc_code: string | null };
 type Person = { id: string; full_name: string; unit_id: string | null };
@@ -104,8 +104,11 @@ async function start() {
   try { me = await whoami(); } catch (e) { notice(root, tx('title'), errText(e)); return; }
   if (!me.employee) { notice(root, tx('title'), t('notLinked'), h('button', { class: 'go', onclick: signOut }, t('signOut'))); return; }
   try { await loadAll(); } catch (e) { notice(root, tx('title'), errText(e), h('a', { class: 'go', href: '../' }, '← ' + t('appName'))); return; }
+  const view = /^#view=([0-9a-f-]{36})$/.exec(location.hash)?.[1];
+  if (view) { tab = 'library'; history.replaceState(null, '', '#library'); }
   if (!tabsFor().includes(tab as never) && !SIDE.includes(tab)) tab = 'library';
   render();
+  if (view) void viewDesign(view);
 }
 
 async function loadAll() {
@@ -212,7 +215,7 @@ function approvalCards(act: QItem[]): Node[] {
     `${tx(('k_' + q.kind) as TKey)}${q.version ? ' v' + q.version : ''} · ${q.unit_name} · ${tx('requestedBy')} ${q.requested_by ?? ''} · ${fmtDateTime(q.requested_at, lang)}`),
     q.note ? h('div', { class: 'sm pre' }, q.note) : null, q.check_result ? checkLine(q.check_result) : null, q.check_note ? h('div', { class: 'xs mut' }, `${tx('checker')}: ${q.checked_by ?? ''} · ${q.check_note}`) : null,
     q.mine && q.can_decide ? h('div', { class: 'xs amb' }, ty('selfOnlyAdmin')) : null);
-  const files = (q: QItem) => [q.pdf_path ? h('button', { class: 'btn sm', onclick: () => openFile(q.pdf_path) }, tx('openPdf')) : null,
+  const files = (q: QItem) => [q.from_design ? h('button', { class: 'btn sm', onclick: () => viewDesign(q.doc_id, { draft: true, version: q.version }) }, ty('openDesign')) : null, q.pdf_path ? h('button', { class: 'btn sm', onclick: () => openFile(q.pdf_path) }, tx('openPdf')) : null,
     q.source_path ? h('button', { class: 'btn sm', onclick: () => openFile(q.source_path) }, tx('source')) : null];
   return [
     act.length ? card(`${tx('toCheck')} / ${tx('toApprove')} (${act.length})`, h('ul', { class: 'list' }, act.map((q) => h('li', null, line(q),
@@ -258,7 +261,7 @@ function libraryView(): Node[] {
         h('td', null, h('span', { class: 'ref' }, x.no)), h('td', null, title(x), x.status === 'Under revision' ? h('div', { class: 'xs mut' }, tx('st_Under revision')) : null),
         h('td', { class: 'sm' }, typeName(x.type_code)), h('td', { class: 'sm' }, x.unit_name), h('td', { class: 'mono sm' }, 'v' + x.version), h('td', { class: 'sm' }, d(x.effective_on)),
         h('td', null, h('div', { class: 'row' },
-          x.pdf_path ? h('button', { class: 'btn sm', onclick: () => openFile(x.pdf_path) }, tx('openPdf')) : null,
+          x.pdf_path ? h('button', { class: 'btn sm', onclick: () => openFile(x.pdf_path) }, tx('openPdf')) : x.from_design ? h('button', { class: 'btn sm', onclick: () => viewDesign(x.id) }, ty('openDoc')) : null,
           x.read_ack && !x.acked ? h('a', { class: 'btn sm', href: '../employee/#docs', title: ty('readInSelf') }, ty('readInSelfBtn')) : null))))))) :
       h('div', { class: 'empty' }, tx('nothing')), { flush: true }),
   ];
@@ -319,7 +322,7 @@ function docView(x: Doc): Node[] {
         c.check_result ? checkLine(c.check_result) : null,
         c.checked_at ? h('div', { class: 'xs mut' }, `${tx('checker')}: ${c.checked_by ?? ''} · ${fmtDateTime(c.checked_at, lang)}${c.check_note ? ' · ' + c.check_note : ''}`) : null,
         c.decided_at ? h('div', { class: 'xs mut' }, `${tx('approver')}: ${c.decided_by ?? ''} · ${fmtDateTime(c.decided_at, lang)}${c.decision_note ? ' · ' + c.decision_note : ''}`) : null),
-      h('div', { class: 'row' }, c.pdf_path ? h('button', { class: 'btn sm', onclick: () => openFile(c.pdf_path) }, 'PDF') : null,
+      h('div', { class: 'row' }, c.from_design ? h('span', { class: 'pill' }, ty('fromDesignPill')) : null, c.pdf_path ? h('button', { class: 'btn sm', onclick: () => openFile(c.pdf_path) }, 'PDF') : null,
         c.source_path ? h('button', { class: 'btn sm', onclick: () => openFile(c.source_path) }, tx('source')) : null,
         ['checking', 'approving'].includes(c.status) && x.manages ? h('button', { class: 'btn sm', onclick: async () => {
           try { await rpc('dc_change_cancel', { p_id: c.id }); } catch { return; } toast(tx('saved')); await refresh();
@@ -353,7 +356,7 @@ function docView(x: Doc): Node[] {
           row('checker', x.checker_name ?? tx('none')), row('approver', x.approver_name ?? tx('none'))),
         h('div', null, row('effective', d(x.effective_on)), row('reviewCycle', String(x.review_cycle)), row('nextReview', d(x.next_review)),
           row('readAck', x.read_ack ? tx('yes') : tx('no2')), row('scope', x.scope === 'all' ? tx('scopeAll') : x.units.map(unitName).join(', ')),
-          row('current', x.pdf_path ? h('span', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => openFile(x.pdf_path) }, tx('openPdf')),
+          row('current', x.from_design && !x.pdf_path && x.version ? h('button', { class: 'btn sm', onclick: () => viewDesign(x.id) }, ty('openDoc')) : x.pdf_path ? h('span', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => openFile(x.pdf_path) }, tx('openPdf')),
             x.source_path ? h('button', { class: 'btn sm', onclick: () => openFile(x.source_path) }, x.source_name ?? tx('source')) : null) : '—'))),
       x.description ? h('div', { class: 'sm pre' }, x.description) : h('div'),
     ], { acts }),
@@ -414,7 +417,12 @@ function nextVersion(v: string | null) {
 
 function request(x: Doc, kind: 'new' | 'change' | 'review' | 'retire') {
   const withFiles = kind === 'new' || kind === 'change';
-  const pdf = h('input', { type: 'file', accept: 'application/pdf,.pdf', required: withFiles || undefined }) as HTMLInputElement;
+  // A Form (FM) document can be issued from its design template, with no files to upload.
+  const canDesign = withFiles && x.type_code === 'FM';
+  const ds = canDesign ? designOf(x.id, true) : null;
+  let useDesign = !!ds && (kind === 'new' || !!x.from_design || !x.pdf_path);
+  const pdf = h('input', { type: 'file', accept: 'application/pdf,.pdf' }) as HTMLInputElement;
+  pdf.required = withFiles;
   const src = h('input', { type: 'file', accept: '.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods' }) as HTMLInputElement;
   const ver = h('input', { value: nextVersion(kind === 'new' ? null : x.version), required: withFiles || undefined }) as HTMLInputElement;
   const note = h('textarea', { rows: 3, required: kind === 'change' || kind === 'retire' || undefined }) as HTMLTextAreaElement;
@@ -430,8 +438,24 @@ function request(x: Doc, kind: 'new' | 'change' | 'review' | 'retire') {
       .catch(() => { ckBox.replaceChildren(h('div', { class: 'banner warn' }, ty('ck_failed'))); });
   };
   src.onchange = runCheck; ver.onchange = () => { if (src.files?.[0]) runCheck(); };
+  const fileBox = h('div', { class: 'fg full' }, field(tx('pdf'), pdf, { help: tx('pdfHelp'), full: true }), field(tx('srcFile'), src, { help: tx('srcHelp'), full: true }), h('div', { class: 'full' }, ckBox));
+  const choice = (on: boolean, label: string, help: Node | string, dis = false) => h('label', { class: `dpick ${on ? 'on' : ''} ${dis ? 'dis' : ''}` },
+    h('input', { type: 'radio', name: 'dsrc', checked: on, disabled: dis || undefined, onchange: () => { useDesign = label === ty('fromDesign'); drawPick(); } }),
+    h('div', null, h('div', { class: 'sm' }, label), h('div', { class: 'xs mut' }, help)));
+  const srcPick = h('div', { class: 'dpicks' });
+  const drawPick = () => {
+    pdf.required = withFiles && !useDesign;
+    fileBox.hidden = useDesign;
+    const f = ds?.form;
+    srcPick.replaceChildren(h('div', { class: 'dsec' }, ty('contentFrom')),
+      choice(useDesign, ty('fromDesign'), ds
+        ? h('span', null, `${ty('fromDesignHelp', ds.fields.filter((z) => z.type !== 'heading').length)}${f?.draft_fields ? ' ' + ty('designHasDraft') : ''} `,
+          h('button', { type: 'button', class: 'lnk', onclick: (e: Event) => { e.preventDefault(); void viewDesign(x.id, { draft: true, version: ver.value.trim() || null }); } }, ty('preview')))
+        : h('span', null, ty('noDesignYet'), ' ', h('button', { type: 'button', class: 'lnk', onclick: (e: Event) => { e.preventDefault(); close(); openBuilder(x.id); } }, ty('designIt'))), !ds),
+      choice(!useDesign, ty('uploadFiles'), ty('uploadFilesHelp')));
+  };
   const { close } = sheet(`${tx(('kd_' + kind) as TKey)} · ${x.no}`, [
-    withFiles ? h('div', { class: 'fg' }, field(tx('verNo'), ver), field(tx('pdf'), pdf, { help: tx('pdfHelp'), full: true }), field(tx('srcFile'), src, { help: tx('srcHelp'), full: true }), h('div', { class: 'full' }, ckBox)) : h('div'),
+    withFiles ? h('div', { class: 'fg' }, field(tx('verNo'), ver), canDesign ? h('div', { class: 'full' }, srcPick) : null, fileBox) : h('div'),
     field(kind === 'review' ? tx('reviewNote') : kind === 'retire' ? tx('retireNote') : tx('changeNote'), note, { full: true }),
   ], [btn], async () => {
     btn.disabled = true; btn.textContent = tx('uploading');
@@ -446,12 +470,15 @@ function request(x: Doc, kind: 'new' | 'change' | 'review' | 'retire') {
         if (error) throw error;
         return { path, name: f.name };
       };
-      const p = withFiles ? await up(pdf.files?.[0]) : null;
-      const s = withFiles ? await up(src.files?.[0]) : null;
-      await rpc('dc_change_submit', { p: { doc_id: x.id, kind, version: ver.value, note: note.value, pdf_path: p?.path ?? null, source_path: s?.path ?? null, source_name: s?.name ?? null, check: s && ck ? ck : null } });
+      const files = withFiles && !useDesign;
+      const p = files ? await up(pdf.files?.[0]) : null;
+      const s = files ? await up(src.files?.[0]) : null;
+      await rpc('dc_change_submit', { p: { doc_id: x.id, kind, version: ver.value, note: note.value, pdf_path: p?.path ?? null, source_path: s?.path ?? null, source_name: s?.name ?? null,
+        check: s && ck ? ck : null, from_design: withFiles && useDesign } });
     } catch (e) { toast(errText(e), 'err'); btn.disabled = false; btn.textContent = tx('send'); return; }
     close(); toast(tx('sent')); await refresh();
   });
+  if (canDesign) drawPick();
 }
 
 // ---------- settings ----------
@@ -948,6 +975,30 @@ function printForm(f: FormMeta, sub: Parameters<typeof paperOf>[1]) {
   window.addEventListener('afterprint', done);
   void Promise.all(Array.from(doc.querySelectorAll('img')).map((im) => im.complete ? null : new Promise((ok) => { im.onload = ok; im.onerror = ok; }))).then(() => window.print());
   setTimeout(done, 60_000);
+}
+
+/** A Form document's design template that has something in it (the draft first when asked). */
+function designOf(docId: string, draft = false): { form: Form; fields: Field[] } | null {
+  const f = forms.find((y) => y.doc_id === docId);
+  if (!f) return null;
+  const fields = (draft ? f.draft_fields ?? f.fields : f.fields.length ? f.fields : f.draft_fields) ?? [];
+  return fields.length ? { form: f, fields } : null;
+}
+/** Read a document that was issued from its design template: the page on screen, with Print. */
+async function viewDesign(docId: string, o: { draft?: boolean; version?: string | null } = {}) {
+  const ds = designOf(docId, o.draft);
+  const x = reg.find((r) => r.id === docId) ?? lib.find((r) => r.id === docId);
+  if (!ds || !x) { toast(ty('noDesign'), 'err'); return; }
+  const { data } = await sb.rpc('dc_form_print', { p_doc: docId });
+  const info = data as (FillData & { layout: Layout | null; draft_layout: Layout | null }) | null;
+  const ver = o.version ?? x.version ?? null;
+  const meta: FormMeta = { no: x.no, title: x.title, title_th: x.title_th, version: ver, fields: ds.fields,
+    layout: (o.draft ? ds.form.draft_layout ?? info?.draft_layout : null) ?? info?.layout ?? ds.form.layout ?? null,
+    info: info ? { ...info, version: ver ?? info.version } : null };
+  sheet(`${x.no}${ver ? ' · v' + ver : ''}`, [
+    o.draft ? h('div', { class: 'banner info' }, ty('designPending')) : h('div'),
+    h('div', { class: 'dview' }, paperOf(meta, null)),
+  ], [h('button', { type: 'button', class: 'btn', onclick: () => printForm(meta, null) }, ty('print'))]);
 }
 
 // ---------- required reports ----------
