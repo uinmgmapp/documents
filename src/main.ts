@@ -18,7 +18,7 @@ type PageStyle = { key: string; name: string; name_th?: string; header: string[]
 type Layout = { style?: string | null; cover?: boolean; toc?: boolean; history?: boolean };
 type Me = { admin: boolean; rights?: string[]; controls: string[]; approves: string[]; to_check: number; to_approve: number; reviews_due: number; to_ack: number; to_send?: number; to_accept?: number; my_waiting?: number };
 type Lib = { id: string; no: string; title: string; title_th: string | null; type_code: string; type_name: string; unit_name: string; classification: string;
-  version: string; effective_on: string; next_review: string | null; status: string; read_ack: boolean; acked: boolean; pdf_path: string | null; from_design?: boolean };
+  version: string; effective_on: string; next_review: string | null; status: string; read_ack: boolean; acked: boolean; pdf_path: string | null; from_design?: boolean; form_path?: string | null; form_name?: string | null };
 type Doc = { id: string; no: string; title: string; title_th: string | null; type_code: string; type_name: string; unit_id: string; unit_name: string; classification: string;
   owner_id: string | null; owner_name: string | null; checker_id: string | null; checker_name: string | null; approver_id: string | null; approver_name: string | null;
   review_cycle: number; read_ack: boolean; scope: 'all' | 'units'; units: string[]; description: string | null; status: string; version: string | null;
@@ -270,6 +270,7 @@ function libraryView(): Node[] {
         h('td', { class: 'sm' }, typeName(x.type_code)), h('td', { class: 'sm' }, x.unit_name), h('td', { class: 'mono sm' }, 'v' + x.version), h('td', { class: 'sm' }, d(x.effective_on)),
         h('td', null, h('div', { class: 'row' },
           x.pdf_path ? h('button', { class: 'btn sm', onclick: () => openFile(x.pdf_path) }, tx('openPdf')) : x.from_design ? h('button', { class: 'btn sm', onclick: () => viewDesign(x.id) }, ty('openDoc')) : null,
+          x.form_path ? h('button', { class: 'btn sm', title: x.form_name ?? '', onclick: () => openFile(x.form_path!) }, ty('dlForm')) : null,
           x.read_ack && !x.acked ? h('a', { class: 'btn sm', href: '../employee/#docs', title: ty('readInSelf') }, ty('readInSelfBtn')) : null))))))) :
       h('div', { class: 'empty' }, tx('nothing')), { flush: true }),
   ];
@@ -364,7 +365,7 @@ function docView(x: Doc): Node[] {
           row('checker', x.checker_name ?? tx('none')), row('approver', x.approver_name ?? tx('none'))),
         h('div', null, row('effective', d(x.effective_on)), row('reviewCycle', String(x.review_cycle)), row('nextReview', d(x.next_review)),
           row('readAck', x.read_ack ? tx('yes') : tx('no2')), row('scope', x.scope === 'all' ? tx('scopeAll') : x.units.map(unitName).join(', ')),
-          row('current', x.from_design && !x.pdf_path && x.version ? h('button', { class: 'btn sm', onclick: () => viewDesign(x.id) }, ty('openDoc')) : x.pdf_path ? h('span', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => openFile(x.pdf_path) }, tx('openPdf')),
+          row('current', !x.pdf_path && !x.from_design && x.source_path && x.version ? h('button', { class: 'btn sm', onclick: () => openFile(x.source_path) }, x.source_name ?? tx('source')) : x.from_design && !x.pdf_path && x.version ? h('button', { class: 'btn sm', onclick: () => viewDesign(x.id) }, ty('openDoc')) : x.pdf_path ? h('span', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => openFile(x.pdf_path) }, tx('openPdf')),
             x.source_path ? h('button', { class: 'btn sm', onclick: () => openFile(x.source_path) }, x.source_name ?? tx('source')) : null) : '—'))),
       x.description ? h('div', { class: 'sm pre' }, x.description) : h('div'),
     ], { acts }),
@@ -433,7 +434,9 @@ function request(x: Doc, kind: 'new' | 'change' | 'review' | 'retire') {
   const ds = canDesign ? designOf(x.id, true) : null;
   let useDesign = !!ds && (kind === 'new' || !!x.from_design || !x.pdf_path);
   const pdf = h('input', { type: 'file', accept: 'application/pdf,.pdf' }) as HTMLInputElement;
-  pdf.required = withFiles;
+  // A form has no reading copy: its editable file is enough, and staff download it to fill in
+  const isForm = x.type_code === 'FM';
+  pdf.required = withFiles && !isForm;
   const src = h('input', { type: 'file', accept: '.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods' }) as HTMLInputElement;
   const ver = h('input', { value: nextVersion(kind === 'new' ? null : x.version), required: withFiles || undefined }) as HTMLInputElement;
   const note = h('textarea', { rows: 3, required: kind === 'change' || kind === 'retire' || undefined }) as HTMLTextAreaElement;
@@ -449,13 +452,15 @@ function request(x: Doc, kind: 'new' | 'change' | 'review' | 'retire') {
       .catch(() => { ckBox.replaceChildren(h('div', { class: 'banner warn' }, ty('ck_failed'))); });
   };
   src.onchange = runCheck; ver.onchange = () => { if (src.files?.[0]) runCheck(); };
-  const fileBox = h('div', { class: 'fg full' }, field(tx('pdf'), pdf, { help: tx('pdfHelp'), full: true }), field(tx('srcFile'), src, { help: tx('srcHelp'), full: true }), h('div', { class: 'full' }, ckBox));
+  const fileBox = h('div', { class: 'fg full' }, isForm ? field(ty('formFile'), src, { help: ty('formFileHelp'), full: true }) : null,
+    field(isForm ? ty('formPdf') : tx('pdf'), pdf, { help: isForm ? ty('formPdfHelp') : tx('pdfHelp'), full: true }),
+    !isForm ? field(tx('srcFile'), src, { help: tx('srcHelp'), full: true }) : null, h('div', { class: 'full' }, ckBox));
   const choice = (on: boolean, label: string, help: Node | string, dis = false) => h('label', { class: `dpick ${on ? 'on' : ''} ${dis ? 'dis' : ''}` },
     h('input', { type: 'radio', name: 'dsrc', checked: on, disabled: dis || undefined, onchange: () => { useDesign = label === ty('fromDesign'); drawPick(); } }),
     h('div', null, h('div', { class: 'sm' }, label), h('div', { class: 'xs mut' }, help)));
   const srcPick = h('div', { class: 'dpicks' });
   const drawPick = () => {
-    pdf.required = withFiles && !useDesign;
+    pdf.required = withFiles && !useDesign && !isForm;
     fileBox.hidden = useDesign;
     const f = ds?.form;
     srcPick.replaceChildren(h('div', { class: 'dsec' }, ty('contentFrom')),
@@ -482,6 +487,7 @@ function request(x: Doc, kind: 'new' | 'change' | 'review' | 'retire') {
         return { path, name: f.name };
       };
       const files = withFiles && !useDesign;
+      if (files && isForm && !pdf.files?.[0] && !src.files?.[0]) { toast(ty('formFileNeeded'), 'err'); btn.disabled = false; btn.textContent = tx('send'); return; }
       const p = files ? await up(pdf.files?.[0]) : null;
       const s = files ? await up(src.files?.[0]) : null;
       await rpc('dc_change_submit', { p: { doc_id: x.id, kind, version: ver.value, note: note.value, pdf_path: p?.path ?? null, source_path: s?.path ?? null, source_name: s?.name ?? null,

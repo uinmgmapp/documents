@@ -2,6 +2,8 @@
 import { lang } from './shared/i18n';
 
 const en = {
+  formFile: 'Form file (Word or Excel)', formFileHelp: 'Staff download this file to fill it in. It is enough on its own.', formPdf: 'PDF copy (optional)', formPdfHelp: 'Only if you also want a copy staff can read without Word or Excel.',
+  formFileNeeded: 'Attach the form file.', dlForm: 'Download form',
   notInReg: 'Not in the register yet', designNext: 'Finish the design, then submit it to the register', formTitle: 'Form title', newDesignHelp: 'The unit that will own the form. It gets its number from this unit when you submit it to the register.',
   nfNew: 'Design a new form', nfNewHelp: 'Design it first. When it is finished, submit it to the register to get its number, then issue it.', nfReg: 'For a Form already in the register', nfRegHelp: 'Design the template of a Form document that is registered but has no design yet.',
   saveBeforeReg: 'Save the design first.', dropDesignAsk: 'Delete this design? It was never registered, so nothing else is affected.', newDesign: 'New form design', dropDesign: 'Delete design',
@@ -72,6 +74,8 @@ const en = {
   formVer: 'form version', allPeriods: 'Last periods', ownAccept: 'Someone else in the asking unit accepts reports you sent.',
 };
 const th: Record<keyof typeof en, string> = {
+  formFile: 'ไฟล์แบบฟอร์ม (Word หรือ Excel)', formFileHelp: 'พนักงานดาวน์โหลดไฟล์นี้ไปกรอก ใช้ไฟล์นี้อย่างเดียวได้', formPdf: 'ไฟล์ PDF (ไม่บังคับ)', formPdfHelp: 'ใส่เมื่อต้องการให้พนักงานเปิดอ่านได้โดยไม่ต้องใช้ Word หรือ Excel',
+  formFileNeeded: 'แนบไฟล์แบบฟอร์ม', dlForm: 'ดาวน์โหลดแบบฟอร์ม',
   notInReg: 'ยังไม่ได้ขึ้นทะเบียน', designNext: 'ออกแบบให้เสร็จ แล้วส่งขึ้นทะเบียน', formTitle: 'ชื่อแบบฟอร์ม', newDesignHelp: 'หน่วยงานที่เป็นเจ้าของแบบฟอร์ม เลขที่เอกสารจะออกตามหน่วยงานนี้เมื่อส่งขึ้นทะเบียน',
   nfNew: 'ออกแบบแบบฟอร์มใหม่', nfNewHelp: 'ออกแบบก่อน เมื่อเสร็จแล้วส่งขึ้นทะเบียนเพื่อรับเลขที่เอกสาร แล้วจึงประกาศใช้', nfReg: 'สำหรับแบบฟอร์มที่ขึ้นทะเบียนแล้ว', nfRegHelp: 'ออกแบบแม่แบบให้เอกสารประเภทแบบฟอร์มที่ขึ้นทะเบียนแล้วแต่ยังไม่มีแบบ',
   saveBeforeReg: 'บันทึกแบบก่อน', dropDesignAsk: 'ลบแบบนี้? แบบนี้ยังไม่เคยขึ้นทะเบียน จึงไม่กระทบส่วนอื่น', newDesign: 'ออกแบบแบบฟอร์มใหม่', dropDesign: 'ลบแบบ',
