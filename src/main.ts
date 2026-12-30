@@ -109,6 +109,13 @@ async function start() {
   try { me = await whoami(); } catch (e) { notice(root, tx('title'), errText(e)); return; }
   if (!me.employee) { notice(root, tx('title'), t('notLinked'), h('button', { class: 'go', onclick: signOut }, t('signOut'))); return; }
   try { await loadAll(); } catch (e) { notice(root, tx('title'), errText(e), h('a', { class: 'go', href: '../' }, '← ' + t('appName'))); return; }
+  // Search opens a document with #open=<id>: the register entry for its controllers, else the library filtered to its number
+  const oid = /^#open=([0-9a-f-]{36})$/.exec(location.hash)?.[1];
+  if (oid) {
+    const rd = reg.find((x) => x.id === oid), ld = lib.find((x) => x.id === oid);
+    if (rd) { tab = 'register'; openDoc = rd; } else { tab = 'library'; if (ld) fq = ld.no; }
+    history.replaceState(null, '', '#' + tab);
+  }
   const view = /^#view=([0-9a-f-]{36})$/.exec(location.hash)?.[1];
   if (view) { tab = 'library'; history.replaceState(null, '', '#library'); }
   if (!tabsFor().includes(tab as never) && !SIDE.includes(tab)) tab = 'library';
