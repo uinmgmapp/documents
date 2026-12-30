@@ -361,7 +361,7 @@ function docView(x: Doc): Node[] {
     } }, tx('deleteDraft')));
   }
   // Admin only: delete the whole document (every version and its files), with a reason; kept in the audit log
-  if (me.access.admin) acts.push(h('button', { class: 'btn sm ghost d', onclick: () => adminDelete(x) }, ty('adminDelete')));
+  if (may('doc.delete')) acts.push(h('button', { class: 'btn sm ghost d', onclick: () => adminDelete(x) }, ty('adminDelete')));
   const row = (k: TKey, v: Node | string | null) => h('div', { class: 'kv' }, h('div', { class: 'k' }, tx(k)), h('div', { class: 'v' }, v ?? '—'));
   return [
     h('button', { class: 'backbtn', onclick: () => { openDoc = null; render(); } }, '← ' + tx('back')),
