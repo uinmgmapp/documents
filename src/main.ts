@@ -154,7 +154,7 @@ function dashboardView(): Node[] {
   return [
     h('div', { class: 'kpis' },
       kpi(lib.length, tx('inLibrary'), '', () => goTab('library')),
-      kpi(dm.to_ack, tx('toAck'), dm.to_ack ? 'amb' : '', () => { location.href = '../employee/#docs'; }),
+      kpi(dm.to_ack, tx('toAck'), dm.to_ack ? 'amb' : '', () => { location.href = '../selfservice/#docs'; }),
       kpi(dm.to_check + dm.to_approve, `${tx('toCheck')} / ${tx('toApprove')}`, dm.to_check + dm.to_approve ? 'amb' : '', () => { wTab = dm.to_approve ? 'approve' : 'check'; goTab('work'); }),
       kpi(dm.reviews_due, tx('reviewsDue'), late.length ? 'red' : dm.reviews_due ? 'amb' : '', () => goTab('work'))),
     reg.length ? card(tx('register'), h('div', { class: 'tw' }, h('table', { class: 't' },
@@ -272,7 +272,7 @@ function libraryView(): Node[] {
         h('td', null, h('div', { class: 'row' },
           x.pdf_path ? h('button', { class: 'btn sm', onclick: () => openFile(x.pdf_path) }, tx('openPdf')) : x.from_design ? h('button', { class: 'btn sm', onclick: () => viewDesign(x.id) }, ty('openDoc')) : null,
           x.form_path ? h('button', { class: 'btn sm', title: x.form_name ?? '', onclick: () => openFile(x.form_path!) }, ty('dlForm')) : null,
-          x.read_ack && !x.acked ? h('a', { class: 'btn sm', href: '../employee/#docs', title: ty('readInSelf') }, ty('readInSelfBtn')) : null))))))) :
+          x.read_ack && !x.acked ? h('a', { class: 'btn sm', href: '../selfservice/#docs', title: ty('readInSelf') }, ty('readInSelfBtn')) : null))))))) :
       h('div', { class: 'empty' }, tx('nothing')), { flush: true }),
   ];
 }
